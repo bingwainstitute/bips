@@ -30,16 +30,8 @@
 
 <section class="section">
   <div class="container">
-    <div class="section-head"><span class="eyebrow">Our promise</span><h2>Your Future, Our Priority</h2><div class="gold-bar"></div>
-      <p style="margin-top:14px">Practical, hands-on training from experienced trainers in a modern learning environment, with career guidance and job support.</p></div>
-    <div class="grid g3" id="why">
-      <div class="feature"><i>🛠</i><div><b>Practical & Hands-On Training</b><small>Learn by doing, not just by listening.</small></div></div>
-      <div class="feature"><i>🎓</i><div><b>Experienced & Qualified Trainers</b><small>Taught by people who work in the field.</small></div></div>
-      <div class="feature"><i>🏫</i><div><b>Modern Learning Environment</b><small>Well-equipped classrooms and studios.</small></div></div>
-      <div class="feature"><i>🕒</i><div><b>Flexible Class Schedules</b><small>Weekdays, weekends and evenings.</small></div></div>
-      <div class="feature"><i>💼</i><div><b>Career Guidance & Job Support</b><small>We help you step into the job market.</small></div></div>
-      <div class="feature"><i>💰</i><div><b>Affordable Fees</b><small>Quality skills at fees you can manage.</small></div></div>
-    </div>
+    <div class="section-head"><span class="eyebrow">Training areas</span><h2>Our Departments</h2><div class="gold-bar"></div></div>
+    <div class="grid g4" id="depts"></div>
   </div>
 </section>
 
@@ -53,8 +45,16 @@
 
 <section class="section">
   <div class="container">
-    <div class="section-head"><span class="eyebrow">Training areas</span><h2>Our Departments</h2><div class="gold-bar"></div></div>
-    <div class="grid g4" id="depts"></div>
+    <div class="section-head"><span class="eyebrow">Our promise</span><h2>Your Future, Our Priority</h2><div class="gold-bar"></div>
+      <p style="margin-top:14px">Practical, hands-on training from experienced trainers in a modern learning environment, with career guidance and job support.</p></div>
+    <div class="grid g3" id="why">
+      <div class="feature"><i>🛠</i><div><b>Practical & Hands-On Training</b><small>Learn by doing, not just by listening.</small></div></div>
+      <div class="feature"><i>🎓</i><div><b>Experienced & Qualified Trainers</b><small>Taught by people who work in the field.</small></div></div>
+      <div class="feature"><i>🏫</i><div><b>Modern Learning Environment</b><small>Well-equipped classrooms and studios.</small></div></div>
+      <div class="feature"><i>🕒</i><div><b>Flexible Class Schedules</b><small>Weekdays, weekends and evenings.</small></div></div>
+      <div class="feature"><i>💼</i><div><b>Career Guidance & Job Support</b><small>We help you step into the job market.</small></div></div>
+      <div class="feature"><i>💰</i><div><b>Affordable Fees</b><small>Quality skills at fees you can manage.</small></div></div>
+    </div>
   </div>
 </section>
 
@@ -101,10 +101,15 @@
   const dn = Object.fromEntries((depts || []).map(d => [d.id, d.name]));
   $("#featured").innerHTML = (feat || []).map(c => courseCard(c, dn[c.department_id])).join("") || `<div class="empty" style="grid-column:1/-1">Courses will appear here soon.</div>`;
   const imgs = { "mass-communication": "dept-media.jpg", "information-technology": "dept-ict.jpg", "business-management": "dept-business.jpg", "professional-short-courses": "dept-short.jpg" };
-  $("#depts").innerHTML = (depts || []).map(d => `
-    <a class="card dept-card" href="courses.html?dept=${d.id}">
-      <img src="assets/${imgs[d.slug] || "dept-short.jpg"}" alt="${esc(d.name)}" loading="lazy">
-      <div class="card-body"><h3>${esc(d.name)}</h3><p class="muted" style="font-size:.9rem;margin:0">${esc(d.description || "")}</p></div></a>`).join("");
+  $("#depts").innerHTML = (depts || []).map(d => {
+    const ic = deptIcon(d.name, d.slug);
+    const media = imgs[d.slug]
+      ? `<div class="dept-media"><img src="assets/${imgs[d.slug]}" alt="${esc(d.name)}" loading="lazy"><span class="dept-ico">${ic}</span></div>`
+      : `<div class="dept-media dept-media-icon"><span class="dept-ico-big">${ic}</span></div>`;
+    return `
+    <a class="card dept-card" href="courses.html?dept=${d.id}">${media}
+      <div class="card-body"><h3>${esc(d.name)}</h3><p class="muted" style="font-size:.9rem;margin:0">${esc(d.description || "")}</p></div></a>`;
+  }).join("");
   $("#news").innerHTML = (news || []).map(n => `
     <article class="card news-card">${n.image_url ? `<img src="${esc(n.image_url)}" alt="" loading="lazy">` : ""}
       <div class="card-body"><span class="date">${fmtDate(n.created_at)}</span><h3>${esc(n.title)}</h3><p>${esc((n.body || "").slice(0, 160))}${(n.body || "").length > 160 ? "…" : ""}</p><a href="news.html">Read more →</a></div></article>`).join("") || `<div class="empty" style="grid-column:1/-1">No announcements yet.</div>`;

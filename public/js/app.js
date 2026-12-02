@@ -22,6 +22,31 @@
     } catch (e) { return { data: null, error: e }; }
   };
 
+
+  // Picks an icon that matches a department's area of study (works for departments added later too).
+  window.deptIcon = (name = "", slug = "") => {
+    const t = (name + " " + slug).toLowerCase();
+    const map = [
+      [/mass comm|media|journal|broadcast|film|photo|radio|\btv\b|public relation/, "🎙️"],
+      [/informat|\bict\b|computer|software|program|coding|web|network|cyber|data|digital/, "💻"],
+      [/agri|farm|crop|livestock|horticult|agribusiness/, "🌾"],
+      [/business|manage|account|finance|market|sales|entrepreneur|procure|supply|office|secretar|admin/, "📊"],
+      [/health|nurs|medic|clinic|pharm|care|first aid|community health/, "🩺"],
+      [/engineer|electr|mechanic|plumb|weld|solar|motor|automotive|construct|building|civil|technic/, "🛠️"],
+      [/hospitality|hotel|catering|cook|food|tourism|travel|culinary|baking|bakery|chef/, "🍽️"],
+      [/beauty|hair|salon|cosmet|barber|makeup|nail/, "💇"],
+      [/fashion|tailor|garment|textile|design|dress|fabric/, "🧵"],
+      [/art|graphic|creative|music|dance|drama|theatre/, "🎨"],
+      [/educat|teach|early child|ecde|child|tutor|language|english|french|swahili/, "📚"],
+      [/law|legal|paralegal|human rights|security|police|criminolog/, "⚖️"],
+      [/social|counsel|psycholog|youth|gender|development|ngo|project/, "🤝"],
+      [/driving|transport|logistic|aviation|cargo|clearing/, "🚚"],
+      [/short|professional|skills|certificate|vocation/, "🎓"],
+    ];
+    for (const [re, ico] of map) if (re.test(t)) return ico;
+    return "🎓";
+  };
+
   window.$ = (s, r = document) => r.querySelector(s);
   window.$$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   window.esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

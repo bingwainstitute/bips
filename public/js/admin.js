@@ -421,13 +421,14 @@
       ${ta("fees_note", "Fees page note")}
       ${ta("admission_requirements", "Admission requirements", "One item per line.")}
       ${ta("entry_qualifications", "Entry qualifications / who can apply", "One item per line.")}
-      <button type="button" class="btn btn-navy" id="ssave">Save settings</button></form>`;
+      <button type="button" class="btn btn-navy" id="ssave">Save settings</button> <span class="hint">admin script v3</span></form>`;
+    const fail = (msg) => { toast(msg, "err"); let n = $("#snote"); if (!n) { n = document.createElement("div"); n.id = "snote"; n.style.marginTop = "12px"; $("#ssave").after(n); } n.innerHTML = `<div class="alert alert-err">Not saved: ${esc(msg)}</div>`; };
     const saveSettings = async () => {
       const fd = Object.fromEntries(new FormData($("#sf"))); const rows = [];
       let map = (fd.map_embed_url || "").trim(); const mm = map.match(/src=["']([^"']+)["']/i); if (mm) map = mm[1];
-      if (map && !/^https:\/\/(www\.google\.com|maps\.google\.com)\/maps/i.test(map)) { toast("The map link must be a Google Maps embed link.", "err"); return; }
+      if (map && !/^https:\/\/(www\.google\.com|maps\.google\.com)\/maps/i.test(map)) { return fail("The map link must be a Google Maps embed link (Google Maps > Share > Embed a map). Clear the field if you do not have one."); }
       fd.map_embed_url = map;
-      for (const k of ["facebook", "instagram", "twitter", "tiktok", "youtube"]) if (fd[k] && !/^https?:\/\//i.test(fd[k])) { toast(`${k}: link must start with https://`, "err"); return; }
+      for (const k of ["facebook", "instagram", "twitter", "tiktok", "youtube"]) if (fd[k] && !/^https?:\/\//i.test(fd[k])) return fail(`${k}: the link must start with https:// (or leave it blank)`);
       for (const [key, value] of Object.entries(fd)) rows.push({ key, value: String(value).trim(), updated_at: new Date().toISOString() });
       const btn = $("#ssave"); btn.disabled = true; btn.textContent = "Saving…";
       let note = $("#snote"); if (!note) { note = document.createElement("div"); note.id = "snote"; note.style.marginTop = "12px"; btn.after(note); }
