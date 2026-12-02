@@ -263,7 +263,7 @@ async function handleStudent(req, res, p, ip) {
 
   if (p === "/api/student/login" && req.method === "POST") {
     let body; try { body = await readBody(req, 5_000); } catch (e) { return json(res, 400, { error: String(e.message) }); }
-    const reg = String(body.reg_no || "").trim().toUpperCase().replace(/\s+/g, "");
+    const reg = String(body.reg_no || "").toUpperCase().replace(/[^A-Z0-9]/g, "");   // tolerate spaces / dashes
     const pw = String(body.password || "");
     if (!/^BIPS\d{8,12}$/.test(reg) || !pw || pw.length > 100) return json(res, 400, { error: GENERIC_LOGIN_ERR });
     if (failCount("r:" + reg) >= 5 || failCount("i:" + ip) >= 25) return json(res, 429, { error: "Too many failed attempts. Please try again in 15 minutes." });
