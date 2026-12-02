@@ -40,37 +40,41 @@ p{margin:0 0 1em}
 .topbar a{color:#dbe4f5} .topbar a:hover{color:var(--gold)}
 .topbar .gold{color:var(--gold);font-weight:700}
 .site-header{background:#fff;position:sticky;top:0;z-index:50;box-shadow:0 2px 14px rgba(11,42,91,.08)}
-.nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 0}
-.brand{display:flex;align-items:center;gap:12px;color:var(--navy)}
-.brand img{width:62px;height:62px;object-fit:contain}
-.brand b{display:block;font-size:1.02rem;line-height:1.1;font-weight:800}
-.brand small{color:var(--muted);font-size:.74rem}
-.menu{display:flex;align-items:center;gap:4px;list-style:none;margin:0;padding:0}
-.menu a{display:block;padding:9px 12px;border-radius:8px;font-weight:600;font-size:.93rem;color:var(--ink)}
+.site-header .container{max-width:1400px}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 20px}
+.brand{display:flex;align-items:center;gap:12px;color:var(--navy);flex-shrink:0}
+.brand img{width:100px;height:100px;object-fit:contain}
+.brand b{display:block;font-size:1.28rem;line-height:1.15;font-weight:800;white-space:nowrap}
+.brand small{display:block;color:var(--navy);font-size:.96rem;font-weight:800;line-height:1.25;white-space:nowrap}
+.menu{display:flex;align-items:center;gap:2px;list-style:none;margin:0;padding:0}
+.menu a{display:block;padding:10px 10px;border-radius:9px;font-weight:700;font-size:1.06rem;color:var(--ink);white-space:nowrap}
 .menu a:hover,.menu a.active{color:var(--navy);background:var(--gold-soft)}
 .menu a.active{box-shadow:inset 0 -3px 0 var(--gold)}
-.menu .btn{margin-left:6px;color:var(--navy-dark)}
+.menu .btn{margin-left:4px;color:var(--navy-dark)}
 .menu .btn:hover{background:var(--gold-2)}
 .burger{display:none;background:none;border:2px solid var(--navy);border-radius:8px;width:44px;height:40px;cursor:pointer;color:var(--navy);font-size:1.4rem;line-height:1}
-@media(max-width:1020px){
+@media(max-width:1300px){
   .burger{display:block}
   .menu{position:absolute;left:0;right:0;top:100%;background:#fff;flex-direction:column;align-items:stretch;padding:10px 20px 18px;border-top:1px solid var(--line);box-shadow:0 14px 24px rgba(11,42,91,.12);display:none}
   .menu.open{display:flex}
   .menu .btn{margin:8px 0 0}
 }
 
+@media(max-width:560px){.brand img{width:64px;height:64px}.brand b{font-size:1rem}.brand small{font-size:.8rem}.nav{padding:10px 0}}
+
 /* hero */
 .hero{background:linear-gradient(135deg,var(--navy-dark),var(--navy) 60%,var(--navy-2));color:#fff;position:relative;overflow:hidden}
 .hero::after{content:"";position:absolute;right:-120px;top:-120px;width:420px;height:420px;border-radius:50%;border:46px solid rgba(232,163,23,.18)}
-.hero .container{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center;padding-top:60px;padding-bottom:60px;position:relative;z-index:1}
-.hero h1{color:#fff;margin-bottom:.35em}
+.hero .container{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center;padding-top:34px;padding-bottom:34px;position:relative;z-index:1}
+.hero h1{color:#fff;margin-bottom:.3em;font-size:clamp(1.8rem,3.9vw,2.7rem)}
 .hero h1 span{color:var(--gold)}
-.hero p.lead{font-size:1.12rem;color:#d7e1f5;max-width:560px}
+.hero p.lead{font-size:1.02rem;color:#d7e1f5;max-width:560px}
 .hero .tag{display:inline-block;background:rgba(232,163,23,.16);color:var(--gold-2);border:1px solid rgba(232,163,23,.5);border-radius:999px;padding:5px 14px;font-weight:700;font-size:.85rem;margin-bottom:16px}
-.hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+.hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}
 .hero-img{border-radius:20px;overflow:hidden;border:5px solid var(--gold);box-shadow:0 18px 40px rgba(0,0,0,.35)}
 .hero-img img{width:100%;height:auto}
-.hero-stats{display:flex;gap:26px;margin-top:30px;flex-wrap:wrap}
+.hero-img{max-width:430px;margin-left:auto}
+.hero-stats{display:flex;gap:26px;margin-top:20px;flex-wrap:wrap}
 .hero-stats div{border-left:3px solid var(--gold);padding-left:12px}
 .hero-stats b{display:block;font-size:1.5rem;color:#fff}
 .hero-stats small{color:#c3d0ea}
