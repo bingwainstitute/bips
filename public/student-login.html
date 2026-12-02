@@ -14,7 +14,7 @@
   <div class="form-card">
     <div id="alert"></div>
     <form id="f" novalidate>
-      <div class="fld"><label>Registration number</label><input type="text" id="reg" placeholder="BIPS20260001" autocomplete="username" autocapitalize="characters" required></div>
+      <div class="fld"><label>Registration number <span class="hint">(from your admission email, e.g. BIPS20260001. This is not your application reference number)</span></label><input type="text" id="reg" placeholder="BIPS20260001" autocomplete="username" autocapitalize="characters" required></div>
       <div class="fld"><label>Password <span class="hint">(first login: your ID / passport number from your application)</span></label>
         <input type="password" id="pw" autocomplete="current-password" required></div>
       <button class="btn btn-navy" id="btn" type="submit" style="width:100%">Log in</button>
@@ -33,7 +33,7 @@
   try { const r = await fetch("/api/student/me", { credentials: "same-origin" }); if (r.ok) { location.replace("student.html"); return; } } catch (e) {}
   $("#f").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const reg = $("#reg").value.trim().toUpperCase(), pw = $("#pw").value;
+    const reg = $("#reg").value.toUpperCase().replace(/[^A-Z0-9]/g, ""), pw = $("#pw").value;
     if (!reg || !pw) { $("#alert").innerHTML = `<div class="alert alert-err">Enter your registration number and password.</div>`; return; }
     $("#alert").innerHTML = ""; const b = $("#btn"); b.disabled = true; b.textContent = "Logging in…";
     try {
