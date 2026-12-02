@@ -34,6 +34,20 @@ This project has a small Node backend (`server.js`, no npm dependencies) that se
 Local run: copy `.env.example` values into your shell, then `node server.js` and open http://localhost:3000.
 Note: free Render Web Services sleep after ~15 min idle (first visit takes ~30 s). The Supabase Edge Function in `supabase/functions/send-email` is no longer needed.
 
+## 3. Student portal (registration numbers + student login)
+When an admin sets an application to **Approved**, the server automatically:
+1. creates the student's registration number, e.g. `BIPS20260001` (BIPS + year + 4-digit counter that restarts each year),
+2. creates their login: **username = registration number, first password = the ID / passport number entered in the application**,
+3. emails them the number and a link to `/student-login.html`.
+
+Students cannot create accounts. Only approved applicants have a login. If an application is later changed away from Approved, that student can no longer log in.
+
+**One-time setup:** run `supabase/student-portal.sql` in Supabase → SQL Editor (new installs already get it from `schema.sql`).
+In the application window an admin can see the registration number, **Resend login email**, and **Reset password to ID number** (for forgotten passwords).
+Students log in with a secure cookie session (8 hours), 5 wrong passwords lock that number for 15 minutes, and they are asked to change their password after the first login.
+Optional env var: `SITE_URL` (e.g. `https://bips.onrender.com`) so email links always use your main address. Optional: `SESSION_SECRET`.
+Recommended: Supabase → Authentication → Providers → Email → turn **off** "Allow new users to sign up" (admins are added by you in the dashboard).
+
 ## 4. First things to do in the admin
 - **Settings & Contacts**: phone, WhatsApp, email, address, office hours, map, social links. These update the whole website instantly.
 - **Courses**: set real fees, durations and entry requirements (currently placeholders).

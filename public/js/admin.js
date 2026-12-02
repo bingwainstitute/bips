@@ -234,10 +234,11 @@
 
   async function openApp(id) {
     const m = openModal(`<div class="modal-head"><h3>Application</h3><button class="x" data-close>&times;</button></div><div class="modal-body">${loadingHTML()}</div>`, true);
-    const [{ data: a, error }, { data: docs }, { data: hist }] = await Promise.all([
+    const [{ data: a, error }, { data: docs }, { data: hist }, { data: stu }] = await Promise.all([
       sb.from("applications").select("*").eq("id", id).maybeSingle(),
       sb.from("application_documents").select("*").eq("application_id", id).order("created_at"),
       sb.from("application_status_history").select("*").eq("application_id", id).order("created_at", { ascending: false }),
+      sb.from("students").select("reg_no").eq("application_id", id).maybeSingle(),
     ]);
     if (error || !a) { $(".modal-body", m).innerHTML = `<div class="alert alert-err">${esc(error?.message || "Application not found.")}</div>`; return; }
     let status = a.status;
@@ -253,6 +254,8 @@
       <h3 style="margin-top:18px">Uploaded documents</h3>
       <div class="docs">${(docs || []).map((d) => `<div class="doc"><span>📄 <b>${esc(DOC_LABEL[d.doc_type] || d.doc_type)}</b><br><small class="muted">${esc(d.file_name || "")} ${d.file_size ? "· " + (d.file_size / 1024).toFixed(0) + " KB" : ""}</small></span>
         <span class="rowact"><button class="btn btn-outline btn-sm" data-view="${esc(d.file_path)}">View</button><button class="btn btn-navy btn-sm" data-dl="${esc(d.file_path)}" data-name="${esc(d.file_name || "document")}">Download</button></span></div>`).join("") || `<div class="muted">No documents uploaded.</div>`}</div>
+      <div id="regBox">${stu?.reg_no ? `<div class="alert alert-ok" style="margin:6px 0 14px"><b>Registration number: ${esc(stu.reg_no)}</b><br><small>The student logs in to the Student Portal with this number. The first password is their ID / passport number.</small>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-outline btn-sm" id="resend">Resend login email</button><button class="btn btn-outline btn-sm" id="resetpw">Reset password to ID number</button></div></div>` : ""}</div>
       <h3>Decision</h3>
       <div class="statusbtns" id="sb">
         <button class="btn btn-gray" data-s="Pending">Pending</button><button class="btn btn-warn" data-s="Under Review">Under Review</button>
@@ -281,12 +284,33 @@
       const { error: e1 } = await sb.from("applications").update({ status, admin_comments: comment || null }).eq("id", id);
       if (e1) { errToast(e1); btn.disabled = false; btn.textContent = "Save changes"; return; }
       let msg = "Application updated.";
-      if ($("#notify", m).checked && (status !== a.status || comment !== (a.admin_comments || ""))) {
+      const notify = $("#notify", m).checked;
+      const changed = status !== a.status || comment !== (a.admin_comments || "");
+      if (status === "Approved") {
+        // creates the registration number + portal login (first time only) and emails the student
+        const { data: r, error: e2 } = await sendEmail({ type: "admit", application_id: id, notify: notify && (changed || !stu?.reg_no) });
+        if (e2 || !r?.reg_no) {
+          toast("Saved, but the student login could not be created: " + (e2?.message || r?.error || "unknown error"), "err");
+          m.remove(); route(true); badges(); return;
+        }
+        msg += ` Registration number ${r.reg_no}.` + (notify && (changed || !stu?.reg_no) ? (r.sent ? " Login email sent." : " (Email not sent: " + (r.reason || "check email setup") + ")") : "");
+      } else if (notify && changed) {
         const { data: r, error: e2 } = await sendEmail({ type: "status", application_id: id });
-        msg += e2 || !r?.sent ? " (Email not sent: " + (r?.reason || e2?.message || "check the email function setup") + ")" : " Email sent to student.";
+        msg += e2 || !r?.sent ? " (Email not sent: " + (r?.reason || e2?.message || "check the email setup") + ")" : " Email sent to student.";
       }
       toast(msg, "ok"); m.remove(); route(true); badges();
     };
+    const rs = $("#resend", m), rp = $("#resetpw", m);
+    const act = (btn, opts, okMsg) => btn && (btn.onclick = async () => {
+      if (opts.reset_password && !confirmBox("Reset this student's password back to their ID / passport number and email them?")) return;
+      btn.disabled = true;
+      const { data: r, error: e } = await sendEmail({ type: "admit", application_id: id, notify: true, ...opts });
+      btn.disabled = false;
+      if (e || !r?.reg_no) return toast(e?.message || r?.error || "Failed", "err");
+      toast(r.sent ? okMsg : "Done, but the email was not sent: " + (r.reason || "check email setup"), r.sent ? "ok" : "err");
+    });
+    act(rs, {}, "Login email sent.");
+    act(rp, { reset_password: true }, "Password reset to the ID number and email sent.");
     const del = $("#del", m);
     if (del) del.onclick = async () => {
       if (!confirmBox(`Permanently delete application ${a.reference_number} (${a.full_name}) and its documents? This cannot be undone.`)) return;

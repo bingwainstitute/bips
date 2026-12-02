@@ -94,6 +94,7 @@
     <div class="topbar"><div class="container">
       <span class="gold">Learn · Skill · Excel</span>
       <span>
+        <a href="student-login.html" class="stu-link">🎓 Student Login</a> &nbsp;·&nbsp;
         ${s.phone ? `<a href="tel:${esc(s.phone.replace(/\s/g, ""))}">📞 ${esc(s.phone)}</a> &nbsp;·&nbsp; ` : ""}
         ${s.email ? `<a href="mailto:${esc(s.email)}">✉ ${esc(s.email)}</a>` : ""}
       </span>
@@ -133,7 +134,7 @@
         </ul></div>
       </div>
       <div class="copy">© ${new Date().getFullYear()} Bingwa Institute of Professional Studies (BIPS). All rights reserved.
-        <a href="admin.html" style="opacity:.45;margin-left:8px">Staff</a></div>
+        <a href="student-login.html" style="margin-left:8px">Student Login</a> <a href="admin.html" style="opacity:.45;margin-left:8px">Staff</a></div>
     </div></footer>
     ${s.whatsapp ? `<a class="wa" id="waBtn" target="_blank" rel="noopener" href="https://wa.me/${esc(s.whatsapp.replace(/\D/g, ""))}">💬 WhatsApp</a>` : ""}`;
   }

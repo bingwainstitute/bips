@@ -6,6 +6,7 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, "public");
@@ -33,7 +34,7 @@ function send(res, status, body, headers = {}) {
   });
   res.end(body);
 }
-const json = (res, status, obj) => send(res, status, JSON.stringify(obj), { "Content-Type": "application/json", "Cache-Control": "no-store" });
+const json = (res, status, obj, extra = {}) => send(res, status, JSON.stringify(obj), { "Content-Type": "application/json", "Cache-Control": "no-store", ...extra });
 
 // ---------- Supabase REST helpers (server side) ----------
 async function sbRest(pathAndQuery, opts = {}) {
@@ -66,6 +67,56 @@ async function requireAdmin(authHeader) {
   if (!adm) return { status: 403, error: "Forbidden" };
   return { user };
 }
+
+
+// ---------- students: passwords, sessions ----------
+const normId = (v) => String(v || "").replace(/\s+/g, "");           // ID/passport used as first password
+function hashPassword(pw) {
+  const salt = crypto.randomBytes(16);
+  const h = crypto.scryptSync(pw, salt, 64);
+  return `s1$${salt.toString("base64")}$${h.toString("base64")}`;
+}
+function verifyPassword(pw, stored) {
+  try {
+    const [v, saltB64, hashB64] = String(stored).split("$");
+    if (v !== "s1") return false;
+    const want = Buffer.from(hashB64, "base64");
+    const got = crypto.scryptSync(pw, Buffer.from(saltB64, "base64"), want.length);
+    return crypto.timingSafeEqual(got, want);
+  } catch { return false; }
+}
+const DUMMY_HASH = hashPassword("dummy-password-for-timing");
+const SESSION_SECRET = () => env("SESSION_SECRET") || crypto.createHash("sha256").update("bips-session|" + SERVICE()).digest("hex");
+const COOKIE = "bips_student";
+function signSession(studentId, ttlMs = 8 * 3600_000) {
+  const payload = `${studentId}.${Date.now() + ttlMs}`;
+  const sig = crypto.createHmac("sha256", SESSION_SECRET()).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+function readSession(req) {
+  const m = (req.headers.cookie || "").split(/;\s*/).find((c) => c.startsWith(COOKIE + "="));
+  if (!m) return null;
+  const tok = decodeURIComponent(m.slice(COOKIE.length + 1));
+  const i = tok.lastIndexOf(".");
+  if (i < 0) return null;
+  const payload = tok.slice(0, i), sig = tok.slice(i + 1);
+  const want = crypto.createHmac("sha256", SESSION_SECRET()).update(payload).digest("base64url");
+  if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
+  const [sid, exp] = payload.split(".");
+  if (!/^[0-9a-f-]{36}$/i.test(sid) || Number(exp) < Date.now()) return null;
+  return sid;
+}
+const isHttps = (req) => req.headers["x-forwarded-proto"] === "https" || !!req.socket.encrypted;
+const cookieHeader = (req, value, maxAge) =>
+  `${COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isHttps(req) ? "; Secure" : ""}`;
+const siteUrl = (req) => (env("SITE_URL") || `${isHttps(req) ? "https" : "http"}://${req.headers.host}`).replace(/\/+$/, "");
+
+// login attempt limiter: 5 wrong passwords per registration number / 25 per IP, per 15 minutes
+const fails = new Map();
+function failCount(key, windowMs = 15 * 60_000) {
+  const now = Date.now(); const arr = (fails.get(key) || []).filter((t) => now - t < windowMs); fails.set(key, arr); return arr.length;
+}
+const addFail = (key) => { const a = fails.get(key) || []; a.push(Date.now()); fails.set(key, a); if (fails.size > 10000) fails.clear(); };
 
 // ---------- email ----------
 function layout(title, bodyHtml, s) {
@@ -145,7 +196,127 @@ async function handleSendEmail(req, res, body) {
     const r = await sendMail(a.email, `BIPS application ${a.status} – ${a.reference_number}`, html, s.email);
     return json(res, 200, { sent: r.ok, reason: r.reason });
   }
+
+  if (body.type === "admit") {
+    const auth = await requireAdmin(req.headers.authorization);
+    if (auth.error) return json(res, auth.status, { error: auth.error });
+    const id = String(body.application_id || "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return json(res, 400, { error: "invalid application_id" });
+    const a = first(await sbRest(`applications?select=*&id=eq.${id}`));
+    if (!a) return json(res, 404, { error: "Application not found" });
+    if (a.status !== "Approved") return json(res, 400, { error: "Application is not approved" });
+    const idnum = normId(a.id_number);
+    if (idnum.length < 5) return json(res, 400, { error: "This application has no ID/passport number, so a login cannot be created." });
+
+    let st = first(await sbRest(`students?select=*&application_id=eq.${id}`));
+    let created = false, reset = false;
+    if (!st) {
+      const year = new Date().getFullYear();
+      const reg = await sbRest("rpc/next_reg_no", { method: "POST", body: JSON.stringify({ p_year: year }) });
+      st = first(await sbRest("students", { method: "POST", body: JSON.stringify({ application_id: id, reg_no: reg }), headers: { Prefer: "return=representation" } }));
+      await sbRest("student_credentials", { method: "POST", body: JSON.stringify({ student_id: st.id, password_hash: hashPassword(idnum) }), headers: { Prefer: "return=minimal" } });
+      created = true;
+    } else if (body.reset_password === true) {
+      await sbRest(`student_credentials?student_id=eq.${st.id}`, { method: "PATCH", body: JSON.stringify({ password_hash: hashPassword(idnum), password_changed: false, updated_at: new Date().toISOString() }), headers: { Prefer: "return=minimal" } });
+      reset = true;
+    }
+
+    let sent = false, reason;
+    if (body.notify !== false) {
+      const url = siteUrl(req) + "/student-login.html";
+      const comment = a.admin_comments
+        ? `<div style="background:#f4f6fa;border-radius:8px;padding:12px 14px;margin:16px 0"><b>Message from admissions:</b><br>${esc(a.admin_comments).replace(/\n/g, "<br>")}</div>` : "";
+      const html = layout("Congratulations – you are admitted",
+        `<p>Dear ${esc(a.full_name)},</p>
+         <p>We are pleased to inform you that your application for <b>${esc(a.course_name)}</b> has been <b style="color:#1a7f37">approved</b>. Welcome to BIPS!</p>
+         <p style="background:#fff7e0;border-left:4px solid #E8A317;padding:12px 14px;margin:16px 0">
+           Your registration number<br><b style="font-size:22px;color:#0B2A5B;letter-spacing:1px">${esc(st.reg_no)}</b></p>
+         <p><b>Student portal login</b><br>
+            Username: your registration number <b>${esc(st.reg_no)}</b><br>
+            Password: the <b>ID / passport number</b> you entered in your application${reset || created ? "" : " (unless you have changed it)"}.</p>
+         <p style="margin:18px 0"><a href="${esc(url)}" style="background:#E8A317;color:#0B2A5B;text-decoration:none;font-weight:bold;padding:11px 20px;border-radius:8px;display:inline-block">Log in to the Student Portal</a></p>
+         <p style="font-size:13px;color:#5b6682">For your security, please change your password after your first login. Keep your registration number safe, you will use it throughout your studies.</p>${comment}`, s);
+      const r = await sendMail(a.email, `BIPS admission – your registration number ${st.reg_no}`, html, s.email);
+      sent = r.ok; reason = r.reason;
+    }
+    return json(res, 200, { reg_no: st.reg_no, created, reset, sent, reason });
+  }
   return json(res, 400, { error: "Unknown type" });
+}
+
+
+// ---------- student portal API ----------
+const GENERIC_LOGIN_ERR = "Invalid registration number or password.";
+async function studentContext(sid) {
+  const st = first(await sbRest(`students?select=id,reg_no,application_id&id=eq.${sid}`));
+  if (!st) return null;
+  const a = first(await sbRest(`applications?select=*&id=eq.${st.application_id}`));
+  if (!a || a.status !== "Approved") return null;
+  return { st, a };
+}
+async function handleStudent(req, res, p, ip) {
+  // same-site only for state-changing requests
+  if (req.method === "POST" && req.headers.origin) {
+    try { if (new URL(req.headers.origin).host !== req.headers.host) return json(res, 403, { error: "Forbidden" }); } catch { return json(res, 403, { error: "Forbidden" }); }
+  }
+  if (!SUPABASE_URL() || !SERVICE()) return json(res, 500, { error: "Server is missing Supabase settings" });
+
+  if (p === "/api/student/login" && req.method === "POST") {
+    let body; try { body = await readBody(req, 5_000); } catch (e) { return json(res, 400, { error: String(e.message) }); }
+    const reg = String(body.reg_no || "").trim().toUpperCase().replace(/\s+/g, "");
+    const pw = String(body.password || "");
+    if (!/^BIPS\d{8,12}$/.test(reg) || !pw || pw.length > 100) return json(res, 400, { error: GENERIC_LOGIN_ERR });
+    if (failCount("r:" + reg) >= 5 || failCount("i:" + ip) >= 25) return json(res, 429, { error: "Too many failed attempts. Please try again in 15 minutes." });
+
+    const st = first(await sbRest(`students?select=id,reg_no&reg_no=eq.${reg}`));
+    const cred = st ? first(await sbRest(`student_credentials?select=password_hash,password_changed&student_id=eq.${st.id}`)) : null;
+    const ok = verifyPassword(pw, cred ? cred.password_hash : DUMMY_HASH) || (pw !== normId(pw) && verifyPassword(normId(pw), cred ? cred.password_hash : DUMMY_HASH));
+    if (!st || !cred || !ok) { addFail("r:" + reg); addFail("i:" + ip); return json(res, 401, { error: GENERIC_LOGIN_ERR }); }
+    const ctx = await studentContext(st.id);
+    if (!ctx) return json(res, 403, { error: "Your portal access is not active. Please contact the admissions office." });
+    fails.delete("r:" + reg);
+    return json(res, 200, { ok: true, password_changed: cred.password_changed }, { "Set-Cookie": cookieHeader(req, signSession(st.id), 8 * 3600) });
+  }
+
+  if (p === "/api/student/logout" && req.method === "POST") {
+    return json(res, 200, { ok: true }, { "Set-Cookie": cookieHeader(req, "", 0) });
+  }
+
+  const sid = readSession(req);
+  if (!sid) return json(res, 401, { error: "Please log in." });
+  const ctx = await studentContext(sid);
+  if (!ctx) return json(res, 401, { error: "Please log in.", expired: true }, { "Set-Cookie": cookieHeader(req, "", 0) });
+
+  if (p === "/api/student/me" && req.method === "GET") {
+    const { st, a } = ctx;
+    let course = null;
+    if (a.course_id) {
+      const c = first(await sbRest(`courses?select=name,duration,level,fee,department_id&id=eq.${a.course_id}`));
+      if (c) {
+        const d = c.department_id ? first(await sbRest(`departments?select=name&id=eq.${c.department_id}`)) : null;
+        course = { name: c.name, duration: c.duration, level: c.level, fee: c.fee, department: d ? d.name : null };
+      }
+    }
+    const cred = first(await sbRest(`student_credentials?select=password_changed&student_id=eq.${st.id}`));
+    return json(res, 200, {
+      reg_no: st.reg_no, full_name: a.full_name, email: a.email, phone: a.phone, reference_number: a.reference_number,
+      course_name: a.course_name, study_mode: a.study_mode, course, admitted_on: a.reviewed_at || a.updated_at,
+      admin_comments: a.admin_comments || "", password_changed: !!(cred && cred.password_changed),
+    });
+  }
+
+  if (p === "/api/student/password" && req.method === "POST") {
+    let body; try { body = await readBody(req, 5_000); } catch (e) { return json(res, 400, { error: String(e.message) }); }
+    const cur = String(body.current || ""), nw = String(body.new || "");
+    if (nw.length < 8 || nw.length > 100) return json(res, 400, { error: "New password must be at least 8 characters." });
+    if (nw === cur) return json(res, 400, { error: "New password must be different from the current one." });
+    if (failCount("p:" + ctx.st.id) >= 5) return json(res, 429, { error: "Too many attempts. Try again in 15 minutes." });
+    const cred = first(await sbRest(`student_credentials?select=password_hash&student_id=eq.${ctx.st.id}`));
+    if (!cred || !(verifyPassword(cur, cred.password_hash) || verifyPassword(normId(cur), cred.password_hash))) { addFail("p:" + ctx.st.id); return json(res, 400, { error: "Current password is incorrect." }); }
+    await sbRest(`student_credentials?student_id=eq.${ctx.st.id}`, { method: "PATCH", body: JSON.stringify({ password_hash: hashPassword(nw), password_changed: true, updated_at: new Date().toISOString() }), headers: { Prefer: "return=minimal" } });
+    return json(res, 200, { ok: true });
+  }
+  return json(res, 404, { error: "Not found" });
 }
 
 // ---------- tiny rate limiter (per IP, per minute) ----------
@@ -216,6 +387,10 @@ const server = http.createServer(async (req, res) => {
       let body;
       try { body = await readBody(req); } catch (e) { return json(res, 400, { error: String(e.message) }); }
       return await handleSendEmail(req, res, body);
+    }
+    if (p.startsWith("/api/student/")) {
+      const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+      return await handleStudent(req, res, p, ip);
     }
     if (p.startsWith("/api/")) return json(res, 404, { error: "Not found" });
 

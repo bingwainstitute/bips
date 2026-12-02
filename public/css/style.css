@@ -236,3 +236,6 @@ table.t tr:nth-child(even) td{background:#fafbfe}
   .menu{width:100%;justify-content:center;border-top:1px solid var(--line);padding-top:8px;margin-top:2px}
   .menu a{font-size:1rem;padding:9px 14px}
 }
+
+.topbar .stu-link{background:var(--gold);color:var(--navy-dark);font-weight:700;padding:2px 12px;border-radius:999px}
+.topbar .stu-link:hover{color:var(--navy-dark);background:var(--gold-2)}

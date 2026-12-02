@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Student Login – BIPS</title>
+<link rel="icon" type="image/png" href="assets/favicon.png"><link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="page-hero"><div class="container"><h1>Student Portal</h1><p>For admitted BIPS students. Log in with your registration number.</p></div></div>
+<section class="section"><div class="container" style="max-width:520px">
+  <div class="form-card">
+    <div id="alert"></div>
+    <form id="f" novalidate>
+      <div class="fld"><label>Registration number</label><input type="text" id="reg" placeholder="BIPS20260001" autocomplete="username" autocapitalize="characters" required></div>
+      <div class="fld"><label>Password <span class="hint">(first login: your ID / passport number from your application)</span></label>
+        <input type="password" id="pw" autocomplete="current-password" required></div>
+      <button class="btn btn-navy" id="btn" type="submit" style="width:100%">Log in</button>
+    </form>
+    <p class="muted" style="margin:16px 0 0;font-size:.9rem">Accounts are created automatically for successful applicants only and the registration number is emailed to you. Not admitted yet? <a href="status.html">Check your application status</a> or <a href="apply.html">apply now</a>. Forgot your password? Contact the admissions office to have it reset.</p>
+  </div>
+</div></section>
+</main>
+<div id="site-footer"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="js/config.js"></script><script src="js/app.js"></script>
+<script>
+(async () => {
+  await pageInit("student-login.html");
+  // already logged in? go straight to the portal
+  try { const r = await fetch("/api/student/me", { credentials: "same-origin" }); if (r.ok) { location.replace("student.html"); return; } } catch (e) {}
+  $("#f").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const reg = $("#reg").value.trim().toUpperCase(), pw = $("#pw").value;
+    if (!reg || !pw) { $("#alert").innerHTML = `<div class="alert alert-err">Enter your registration number and password.</div>`; return; }
+    $("#alert").innerHTML = ""; const b = $("#btn"); b.disabled = true; b.textContent = "Logging in…";
+    try {
+      const r = await fetch("/api/student/login", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reg_no: reg, password: pw }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) { location.href = "student.html"; return; }
+      $("#alert").innerHTML = `<div class="alert alert-err">${esc(d.error || "Login failed. Try again.")}</div>`;
+    } catch (err) { $("#alert").innerHTML = `<div class="alert alert-err">Could not reach the server. Check your internet and try again.</div>`; }
+    b.disabled = false; b.textContent = "Log in";
+  });
+})();
+</script>
+</body></html>

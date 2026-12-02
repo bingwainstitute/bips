@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>My Student Portal – BIPS</title>
+<link rel="icon" type="image/png" href="assets/favicon.png"><link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="site-header"></div>
+<main>
+<div class="page-hero"><div class="container"><h1>Student Portal</h1><p id="hello">Loading…</p></div></div>
+<section class="section"><div class="container" style="max-width:820px" id="box">
+  <div class="loading"><div class="spinner"></div>Loading your details…</div>
+</div></section>
+</main>
+<div id="site-footer"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="js/config.js"></script><script src="js/app.js"></script>
+<script>
+(async () => {
+  await pageInit("student-login.html");
+  let d;
+  try {
+    const r = await fetch("/api/student/me", { credentials: "same-origin" });
+    if (r.status === 401) { location.replace("student-login.html"); return; }
+    d = await r.json();
+    if (!r.ok) throw new Error(d.error || "Could not load your details.");
+  } catch (e) { $("#box").innerHTML = `<div class="alert alert-err">${esc(e.message)}</div>`; return; }
+
+  $("#hello").textContent = "Welcome, " + d.full_name;
+  const c = d.course || {};
+  const kv = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : "";
+  const fee = c.fee != null && c.fee !== "" ? "KES " + Number(c.fee).toLocaleString("en-KE") : "";
+  $("#box").innerHTML = `
+    ${d.password_changed ? "" : `<div class="alert alert-err" id="pwWarn" style="margin-bottom:18px"><b>Please change your password.</b> You are still using your ID/passport number as your password. Set a new one below.</div>`}
+    <div class="form-card" style="margin-bottom:22px;text-align:center">
+      <div class="muted" style="font-size:.85rem;text-transform:uppercase;letter-spacing:.08em">Registration number</div>
+      <div style="font-size:2rem;font-weight:800;color:var(--navy);letter-spacing:1px">${esc(d.reg_no)}</div>
+      <span class="badge st-Approved">Admitted</span>
+    </div>
+    <div class="grid g2" style="gap:22px;align-items:start">
+      <div class="statuscard"><h3 style="margin-top:0">My course</h3><dl>
+        ${kv("Course", c.name || d.course_name)}${kv("Department", c.department)}${kv("Level", c.level)}${kv("Duration", c.duration)}${kv("Study mode", d.study_mode)}${kv("Course fee", fee)}
+      </dl></div>
+      <div class="statuscard"><h3 style="margin-top:0">My details</h3><dl>
+        ${kv("Full name", d.full_name)}${kv("Email", d.email)}${kv("Phone", d.phone)}${kv("Application ref.", d.reference_number)}${kv("Admitted on", d.admitted_on ? fmtDate(d.admitted_on) : "")}
+      </dl></div>
+    </div>
+    ${d.admin_comments ? `<div class="statuscard" style="margin-top:22px"><h3 style="margin-top:0">Message from admissions</h3><p style="white-space:pre-line;margin:0">${esc(d.admin_comments)}</p></div>` : ""}
+    <div class="form-card" style="margin-top:22px" id="pwCard">
+      <h3 style="margin-top:0">Change password</h3>
+      <div id="pwAlert"></div>
+      <form id="pwForm" novalidate>
+        <div class="fld"><label>Current password</label><input type="password" id="cur" autocomplete="current-password" required></div>
+        <div class="fld"><label>New password <span class="hint">(min. 8 characters)</span></label><input type="password" id="nw" autocomplete="new-password" minlength="8" required></div>
+        <div class="fld"><label>Confirm new password</label><input type="password" id="nw2" autocomplete="new-password" required></div>
+        <button class="btn btn-navy" id="pwBtn" type="submit">Update password</button>
+      </form>
+    </div>
+    <div style="margin-top:22px;text-align:right"><button class="btn btn-outline" id="out">Log out</button></div>`;
+
+  $("#pwForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const cur = $("#cur").value, nw = $("#nw").value, nw2 = $("#nw2").value, al = $("#pwAlert");
+    if (nw.length < 8) { al.innerHTML = `<div class="alert alert-err">New password must be at least 8 characters.</div>`; return; }
+    if (nw !== nw2) { al.innerHTML = `<div class="alert alert-err">The two new passwords do not match.</div>`; return; }
+    const b = $("#pwBtn"); b.disabled = true; b.textContent = "Saving…";
+    try {
+      const r = await fetch("/api/student/password", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ current: cur, new: nw }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) { al.innerHTML = `<div class="alert alert-ok">Password updated.</div>`; $("#pwForm").reset(); const w = $("#pwWarn"); if (w) w.remove(); }
+      else al.innerHTML = `<div class="alert alert-err">${esc(j.error || "Could not update password.")}</div>`;
+    } catch (err) { al.innerHTML = `<div class="alert alert-err">Could not reach the server.</div>`; }
+    b.disabled = false; b.textContent = "Update password";
+  });
+  $("#out").onclick = async () => { try { await fetch("/api/student/logout", { method: "POST", credentials: "same-origin" }); } catch (e) {} location.href = "student-login.html"; };
+})();
+</script>
+</body></html>
