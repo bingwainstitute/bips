@@ -32,8 +32,8 @@
       ${sub ? `<h4 style="margin:14px 0 6px;color:#7a5200">${esc(sub)}</h4>` : ""}
       <ul class="checklist">${arr.map(c => `<li><a href="apply.html?course=${c.id}">${esc(c.name)}</a></li>`).join("")}</ul>`).join("");
     return `<div class="card" style="margin-bottom:28px"><div class="grid" style="grid-template-columns:minmax(0,320px) 1fr;gap:0">
-      ${imgs[d.slug] ? `<img src="assets/${imgs[d.slug]}" alt="" style="width:100%;height:100%;min-height:200px;object-fit:cover">` : `<div class="dept-media-icon" style="min-height:200px;border-radius:0"><span class="dept-ico-big">${deptIcon(d.name, d.slug)}</span></div>`}
-      <div class="card-body" style="padding:24px"><h2><span style="margin-right:8px">${deptIcon(d.name, d.slug)}</span>${esc(d.name)}</h2><p class="muted">${esc(d.description || "")}</p>${body}
+      ${deptImageHtml(d, "width:100%;height:100%;min-height:200px;object-fit:cover")}
+      <div class="card-body" style="padding:24px"><h2>${esc(d.name)}</h2><p class="muted">${esc(d.description || "")}</p>${body}
         <a class="btn btn-navy btn-sm" href="courses.html?dept=${d.id}">View courses & fees</a></div></div></div>`;
   }).join("") || `<div class="empty">Departments coming soon.</div>`;
   const st = document.createElement("style");

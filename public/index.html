@@ -101,15 +101,9 @@
   const dn = Object.fromEntries((depts || []).map(d => [d.id, d.name]));
   $("#featured").innerHTML = (feat || []).map(c => courseCard(c, dn[c.department_id])).join("") || `<div class="empty" style="grid-column:1/-1">Courses will appear here soon.</div>`;
   const imgs = { "mass-communication": "dept-media.jpg", "information-technology": "dept-ict.jpg", "business-management": "dept-business.jpg", "professional-short-courses": "dept-short.jpg" };
-  $("#depts").innerHTML = (depts || []).map(d => {
-    const ic = deptIcon(d.name, d.slug);
-    const media = imgs[d.slug]
-      ? `<div class="dept-media"><img src="assets/${imgs[d.slug]}" alt="${esc(d.name)}" loading="lazy"><span class="dept-ico">${ic}</span></div>`
-      : `<div class="dept-media dept-media-icon"><span class="dept-ico-big">${ic}</span></div>`;
-    return `
-    <a class="card dept-card" href="courses.html?dept=${d.id}">${media}
-      <div class="card-body"><h3>${esc(d.name)}</h3><p class="muted" style="font-size:.9rem;margin:0">${esc(d.description || "")}</p></div></a>`;
-  }).join("");
+  $("#depts").innerHTML = (depts || []).map(d => `
+    <a class="card dept-card" href="courses.html?dept=${d.id}">${deptImageHtml(d)}
+      <div class="card-body"><h3>${esc(d.name)}</h3><p class="muted" style="font-size:.9rem;margin:0">${esc(d.description || "")}</p></div></a>`).join("");
   $("#news").innerHTML = (news || []).map(n => `
     <article class="card news-card">${n.image_url ? `<img src="${esc(n.image_url)}" alt="" loading="lazy">` : ""}
       <div class="card-body"><span class="date">${fmtDate(n.created_at)}</span><h3>${esc(n.title)}</h3><p>${esc((n.body || "").slice(0, 160))}${(n.body || "").length > 160 ? "…" : ""}</p><a href="news.html">Read more →</a></div></article>`).join("") || `<div class="empty" style="grid-column:1/-1">No announcements yet.</div>`;

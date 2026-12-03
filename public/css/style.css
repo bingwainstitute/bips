@@ -223,12 +223,8 @@ table.t tr:nth-child(even) td{background:#fafbfe}
 }
 
 /* department cards with icons */
-.dept-media{position:relative}
-.dept-media img{display:block;width:100%}
-.dept-ico{position:absolute;left:12px;bottom:-18px;width:48px;height:48px;border-radius:12px;background:#fff;box-shadow:0 6px 16px rgba(11,42,91,.25);display:flex;align-items:center;justify-content:center;font-size:1.6rem;border:2px solid var(--gold)}
-.dept-card .dept-media + .card-body{padding-top:26px}
 .dept-media-icon{height:170px;background:linear-gradient(135deg,var(--navy-dark),var(--navy) 60%,var(--navy-2));display:flex;align-items:center;justify-content:center;border-radius:inherit}
-.dept-ico-big{font-size:4rem;width:96px;height:96px;border-radius:24px;background:rgba(255,255,255,.1);border:2px solid var(--gold);display:flex;align-items:center;justify-content:center}
+.dept-ico-big{font-size:3.2rem;width:104px;height:104px;border-radius:26px;background:rgba(255,255,255,.08);border:2px solid var(--gold);display:flex;align-items:center;justify-content:center;color:var(--gold)}
 
 /* laptops: logo row on top, menu buttons visible on a second row (no hidden list) */
 @media(min-width:1021px) and (max-width:1440px){
@@ -255,3 +251,5 @@ table.t tr:nth-child(even) td{background:#fafbfe}
 @keyframes tkPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
 @media(max-width:560px){.ticker{font-size:.9rem}.ticker-label{padding:0 10px}}
 @media(prefers-reduced-motion:reduce){.ticker-track{animation:none;white-space:normal;padding:9px 14px}.ticker .grp.dup{display:none}}
+
+.di{width:1em;height:1em;display:block}
