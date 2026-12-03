@@ -431,16 +431,23 @@
   async function settings() {
     const { data } = await sb.from("site_settings").select("key,value");
     const s = Object.fromEntries((data || []).map((r) => [r.key, r.value || ""]));
+    if (!("ticker_text" in s)) s.ticker_text = window.TICKER_DEFAULT;
+    if (!("ticker_link" in s)) s.ticker_link = "apply.html";
     const inp = (k, label, hint = "", type = "text") => `<div class="fld"><label>${label}</label><input type="${type}" name="${k}" value="${esc(s[k])}">${hint ? `<span class="hint">${hint}</span>` : ""}</div>`;
     const ta = (k, label, hint = "") => `<div class="fld"><label>${label}</label><textarea name="${k}" style="min-height:120px">${esc(s[k])}</textarea>${hint ? `<span class="hint">${hint}</span>` : ""}</div>`;
     view().innerHTML = head("Settings & Contact Details") + `<form id="sf" class="panel" novalidate>
       <h3>Contact details <span class="hint">(shown in the website header, footer and Contact page)</span></h3>
       <div class="row">${inp("phone", "Phone number")}${inp("whatsapp", "WhatsApp number", "With country code, e.g. 254712345678. Leave blank to hide the WhatsApp button.")}</div>
-      <div class="row">${inp("email", "Email address", "", "email")}${inp("office_hours", "Office hours")}</div>
+      <div class="row">${inp("email", "Email address", "", "email")}${inp("website", "Website", "Full link, e.g. https://www.bingwainstitute.ac.ke")}</div>
+      ${inp("office_hours", "Office hours")}
       ${inp("address", "Physical address / location")}
       ${inp("map_embed_url", "Google Maps embed link", "Google Maps > Share > Embed a map > copy the HTML. You can paste the whole iframe code or just the src link.")}
       <h3 style="margin-top:20px">Social media <span class="hint">(full links starting with https://)</span></h3>
       <div class="row">${inp("facebook", "Facebook")}${inp("instagram", "Instagram")}</div><div class="row">${inp("twitter", "X / Twitter")}${inp("tiktok", "TikTok")}</div>${inp("youtube", "YouTube")}
+      <h3 style="margin-top:20px">Scrolling notice bar <span class="hint">(moves right to left under the logo on every page)</span></h3>
+      ${ta("ticker_text", "Notice text", "One message per line. Several lines scroll one after another. Clear it to hide the bar.")}
+      <div class="row"><div class="fld"><label>Show the notice bar</label><select name="ticker_enabled"><option value="on"${s.ticker_enabled === "off" ? "" : " selected"}>Yes, show it</option><option value="off"${s.ticker_enabled === "off" ? " selected" : ""}>No, hide it</option></select></div>
+      ${inp("ticker_link", "Click goes to", "Optional. A page like apply.html or a full https:// link. Leave blank for no link.")}</div>
       <h3 style="margin-top:20px">Website content</h3>
       ${ta("fees_note", "Fees page note")}
       ${ta("admission_requirements", "Admission requirements", "One item per line.")}

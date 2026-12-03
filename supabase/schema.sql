@@ -418,6 +418,8 @@ join public.departments d on d.slug = v.dept;
 insert into public.site_settings (key, value) values
  ('phone','+254 7XX XXX XXX'),
  ('whatsapp',''),
+ ('website',''),
+ ('ticker_text','Application Ongoing, Apply now through our website'),('ticker_link','apply.html'),('ticker_enabled','on'),
  ('email','info@yourdomain.com'),
  ('address','Update your physical address in Admin > Settings'),
  ('office_hours','Monday – Friday: 8:00 AM – 5:00 PM'),
@@ -436,3 +438,48 @@ insert into public.announcements (title, body) values
 -- 2) Run this, replacing the email:
 -- insert into public.admin_users (user_id, full_name, role)
 -- select id, 'Main Admin', 'super_admin' from auth.users where email = 'you@example.com';
+-- ===== Student portal (see also supabase/student-portal.sql) =====
+-- one counter row per year -> BIPS2026 + 0001, 0002, ...
+create table if not exists public.reg_counters (
+  year int primary key,
+  last_no int not null default 0
+);
+
+create table if not exists public.students (
+  id uuid primary key default gen_random_uuid(),
+  application_id uuid not null unique references public.applications(id) on delete cascade,
+  reg_no text not null unique,
+  created_at timestamptz default now()
+);
+
+-- password hashes live in their own table that no browser can read
+create table if not exists public.student_credentials (
+  student_id uuid primary key references public.students(id) on delete cascade,
+  password_hash text not null,
+  password_changed boolean not null default false,
+  updated_at timestamptz default now()
+);
+
+alter table public.reg_counters enable row level security;
+alter table public.students enable row level security;
+alter table public.student_credentials enable row level security;
+
+drop policy if exists "students_admin_read" on public.students;
+create policy "students_admin_read" on public.students for select using (public.is_admin());
+
+revoke all on public.reg_counters from anon, authenticated;
+revoke all on public.student_credentials from anon, authenticated;
+revoke insert, update, delete on public.students from anon, authenticated;
+
+-- atomic, gap-free next registration number, e.g. BIPS20260001
+create or replace function public.next_reg_no(p_year int) returns text
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  insert into public.reg_counters (year, last_no) values (p_year, 1)
+  on conflict (year) do update set last_no = public.reg_counters.last_no + 1
+  returning last_no into n;
+  return 'BIPS' || p_year::text || lpad(n::text, 4, '0');
+end $$;
+revoke all on function public.next_reg_no(int) from public, anon, authenticated;
+grant execute on function public.next_reg_no(int) to service_role;

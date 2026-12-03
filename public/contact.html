@@ -41,6 +41,7 @@
     item("📞", "Phone", s.phone && `<a href="tel:${esc(s.phone.replace(/\s/g, ""))}">${esc(s.phone)}</a>`) +
     item("💬", "WhatsApp", s.whatsapp && `<a target="_blank" rel="noopener" href="https://wa.me/${esc(s.whatsapp.replace(/\D/g, ""))}">${esc(s.whatsapp)}</a>`) +
     item("✉", "Email", s.email && `<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>`) +
+    item("🌐", "Website", /^https?:\/\//i.test(s.website || "") && `<a target="_blank" rel="noopener" href="${esc(s.website)}">${esc(s.website.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, ""))}</a>`) +
     item("📍", "Location", s.address && esc(s.address)) +
     item("🕘", "Office hours", s.office_hours && esc(s.office_hours));
   if (/^https:\/\/(www\.google\.com|maps\.google\.com)\/maps/i.test(s.map_embed_url || ""))
