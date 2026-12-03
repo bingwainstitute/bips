@@ -1,6 +1,6 @@
 # BIPS Website – Bingwa Institute of Professional Studies
 
-Website (HTML/CSS/JS in `public/`) + Node backend (`server.js`) + Supabase. Hosted on Render as a Web Service.
+Static site (HTML/CSS/JS) + Supabase. Host on GitHub Pages, Netlify or any static host.
 
 ## 1. Supabase setup (10 minutes)
 1. Create a project at supabase.com.
@@ -11,42 +11,22 @@ Website (HTML/CSS/JS in `public/`) + Node backend (`server.js`) + Supabase. Host
    insert into public.admin_users (user_id, full_name, role)
    select id, 'Main Admin', 'super_admin' from auth.users where email = 'you@example.com';
    ```
-5. **Project Settings → API**: copy the Project URL, `anon public` key and `service_role` key; you will add them as Render environment variables (section 2). Never put keys in the HTML/JS files.
+5. **Project Settings → API**: copy the Project URL and the `anon public` key into `js/config.js`. Never use the service_role key in the website.
 6. **Authentication → URL Configuration**: set Site URL to your live website address (needed for student sign-up/password-reset emails). For testing, you can turn off "Confirm email" under Providers → Email.
 
-## 2. Deploy on Render (Web Service)
-This project has a small Node backend (`server.js`, no npm dependencies) that serves the website, injects your Supabase keys from environment variables, and sends emails through `POST /api/send-email`.
+## 2. Emails (confirmation + approve/reject notices)
+1. Create a free account at resend.com and verify your domain (or use the test sender for testing).
+2. Install the Supabase CLI, then from this folder:
+   ```
+   supabase login
+   supabase link --project-ref YOUR-PROJECT-REF
+   supabase secrets set RESEND_API_KEY=re_xxx MAIL_FROM="BIPS <admissions@yourdomain.com>"
+   supabase functions deploy send-email
+   ```
+The site works without this; emails are simply skipped (the admin sees a note).
 
-1. Push this folder to a GitHub repo (`server.js` and `package.json` at the repo root).
-2. On render.com: **New → Web Service** → connect the repo (or **New → Blueprint** to use `render.yaml`).
-3. Settings: **Runtime** Node, **Build Command** `echo "no build"`, **Start Command** `node server.js`, **Health Check Path** `/health`.
-4. **Environment** variables:
-   | Name | Value |
-   |---|---|
-   | `SUPABASE_URL` | Project URL (Supabase → Settings → API) |
-   | `SUPABASE_ANON_KEY` | `anon public` key |
-   | `SUPABASE_SERVICE_ROLE_KEY` | `service_role` key. Server only; never put it in `public/` |
-   | `RESEND_API_KEY` | from resend.com (optional; without it emails are skipped) |
-   | `MAIL_FROM` | e.g. `BIPS <admissions@yourdomain.com>` (domain verified in Resend) |
-5. Deploy. In Supabase → **Authentication → URL Configuration**, set **Site URL** to your Render URL (e.g. `https://bips-website.onrender.com`).
-6. Admin dashboard: `/admin.html`.
-
-Local run: copy `.env.example` values into your shell, then `node server.js` and open http://localhost:3000.
-Note: free Render Web Services sleep after ~15 min idle (first visit takes ~30 s). The Supabase Edge Function in `supabase/functions/send-email` is no longer needed.
-
-## 3. Student portal (registration numbers + student login)
-When an admin sets an application to **Approved**, the server automatically:
-1. creates the student's registration number, e.g. `BIPS20260001` (BIPS + year + 4-digit counter that restarts each year),
-2. creates their login: **username = registration number, first password = the ID / passport number entered in the application**,
-3. emails them the number and a link to `/student-login.html`.
-
-Students cannot create accounts. Only approved applicants have a login. If an application is later changed away from Approved, that student can no longer log in.
-
-**One-time setup:** run `supabase/student-portal.sql` in Supabase → SQL Editor (new installs already get it from `schema.sql`).
-In the application window an admin can see the registration number, **Resend login email**, and **Reset password to ID number** (for forgotten passwords).
-Students log in with a secure cookie session (8 hours), 5 wrong passwords lock that number for 15 minutes, and they are asked to change their password after the first login.
-Optional env var: `SITE_URL` (e.g. `https://bips.onrender.com`) so email links always use your main address. Optional: `SESSION_SECRET`.
-Recommended: Supabase → Authentication → Providers → Email → turn **off** "Allow new users to sign up" (admins are added by you in the dashboard).
+## 3. Publish
+Upload the folder contents to GitHub Pages (or any host). Admin dashboard: `/admin.html`.
 
 ## 4. First things to do in the admin
 - **Settings & Contacts**: phone, WhatsApp, email, address, office hours, map, social links. These update the whole website instantly.
