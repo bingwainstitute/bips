@@ -30,7 +30,9 @@
 (async () => {
   await pageInit("student-login.html");
   // already logged in? go straight to the portal
-  try { const r = await fetch("/api/student/me", { credentials: "same-origin" }); if (r.ok) { location.replace("student.html"); return; } } catch (e) {}
+  const nx = new URLSearchParams(location.search).get("next") || "";
+  const dest = /^classroom\.html\?room=[A-Za-z0-9_-]{10,40}$/.test(nx) ? nx : "student.html";
+  try { const r = await fetch("/api/student/me", { credentials: "same-origin" }); if (r.ok) { location.replace(dest); return; } } catch (e) {}
   $("#f").addEventListener("submit", async (e) => {
     e.preventDefault();
     const reg = $("#reg").value.toUpperCase().replace(/[^A-Z0-9]/g, ""), pw = $("#pw").value;
@@ -39,7 +41,7 @@
     try {
       const r = await fetch("/api/student/login", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reg_no: reg, password: pw }) });
       const d = await r.json().catch(() => ({}));
-      if (r.ok) { location.href = "student.html"; return; }
+      if (r.ok) { location.href = dest; return; }
       $("#alert").innerHTML = `<div class="alert alert-err">${esc(d.error || "Login failed. Try again.")}</div>`;
     } catch (err) { $("#alert").innerHTML = `<div class="alert alert-err">Could not reach the server. Check your internet and try again.</div>`; }
     b.disabled = false; b.textContent = "Log in";

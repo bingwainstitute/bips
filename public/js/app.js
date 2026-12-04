@@ -196,7 +196,7 @@
         </ul></div>
       </div>
       <div class="copy">© ${new Date().getFullYear()} Bingwa Institute of Professional Studies (BIPS). All rights reserved.
-        <a href="student-login.html" style="margin-left:8px">Student Login</a> <a href="admin.html" style="opacity:.45;margin-left:8px">Staff</a></div>
+        <a href="student-login.html" style="margin-left:8px">Student Login</a> <a href="tutor-login.html" style="margin-left:8px">Tutor Login</a> <a href="admin.html" style="opacity:.45;margin-left:8px">Staff</a></div>
     </div></footer>
     ${s.whatsapp ? `<a class="wa" id="waBtn" target="_blank" rel="noopener" href="https://wa.me/${esc(s.whatsapp.replace(/\D/g, ""))}">💬 WhatsApp</a>` : ""}`;
   }

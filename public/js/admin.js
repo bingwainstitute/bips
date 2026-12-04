@@ -94,7 +94,7 @@
     $("#meEmail").textContent = S.user.email;
     $("#meRole").textContent = isSuper() ? "Super Admin" : "Admissions Officer";
     const items = [["dashboard", "📊", "Dashboard"], ["applications", "📝", "Applications"], ["courses", "🎓", "Courses"], ["departments", "🏛", "Departments"],
-      ["announcements", "📣", "Announcements"], ["messages", "✉", "Messages"], ["settings", "⚙", "Settings & Contacts"]];
+      ["announcements", "📣", "Announcements"], ["tutors", "📚", "Tutors"], ["files", "📤", "Student Files"], ["appraisals", "⭐", "Tutor Appraisals"], ["messages", "✉", "Messages"], ["settings", "⚙", "Settings & Contacts"]];
     if (isSuper()) items.push(["admins", "👥", "Admin Users"]);
     $("#nav").innerHTML = items.map(([k, i, l]) => `<a data-v="${k}"><span>${i}</span>${l}<span class="n" id="n-${k}"></span></a>`).join("");
     $("#nav").addEventListener("click", (e) => { const a = e.target.closest("a[data-v]"); if (a) { location.hash = a.dataset.v; $("#side").classList.remove("open"); } });
@@ -124,7 +124,7 @@
   }
   async function route(silent) {
     const v = (location.hash || "#dashboard").slice(1);
-    const views = { dashboard, applications, courses, departments, announcements, messages, settings, admins };
+    const views = { dashboard, applications, courses, departments, announcements, tutors, files, appraisals, messages, settings, admins };
     S.view = views[v] && !(v === "admins" && !isSuper()) ? v : "dashboard";
     $$("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.v === S.view));
     if (!silent) view().innerHTML = loadingHTML();
@@ -238,9 +238,10 @@
       sb.from("applications").select("*").eq("id", id).maybeSingle(),
       sb.from("application_documents").select("*").eq("application_id", id).order("created_at"),
       sb.from("application_status_history").select("*").eq("application_id", id).order("created_at", { ascending: false }),
-      sb.from("students").select("reg_no").eq("application_id", id).maybeSingle(),
+      sb.from("students").select("id,reg_no").eq("application_id", id).maybeSingle(),
     ]);
     if (error || !a) { $(".modal-body", m).innerHTML = `<div class="alert alert-err">${esc(error?.message || "Application not found.")}</div>`; return; }
+    const { data: trs } = stu ? await sb.from("student_resources").select("*").eq("student_id", stu.id).eq("kind", "transcript").order("created_at", { ascending: false }) : { data: [] };
     let status = a.status;
     const kv = (k, v) => `<div><small>${k}</small>${esc(v || "—")}</div>`;
     $(".modal-head h3", m).textContent = a.reference_number + " · " + a.full_name;
@@ -256,6 +257,12 @@
         <span class="rowact"><button class="btn btn-outline btn-sm" data-view="${esc(d.file_path)}">View</button><button class="btn btn-navy btn-sm" data-dl="${esc(d.file_path)}" data-name="${esc(d.file_name || "document")}">Download</button></span></div>`).join("") || `<div class="muted">No documents uploaded.</div>`}</div>
       <div id="regBox">${stu?.reg_no ? `<div class="alert alert-ok" style="margin:6px 0 14px"><b>Registration number: ${esc(stu.reg_no)}</b><br><small>The student logs in to the Student Portal with this number. The first password is their ID / passport number.</small>
         <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-outline btn-sm" id="resend">Resend login email</button><button class="btn btn-outline btn-sm" id="resetpw">Reset password to ID number</button></div></div>` : ""}</div>
+      ${stu ? `<div id="trBox" class="panel" style="padding:14px;margin:0 0 16px"><h3 style="margin-top:0">🎓 Transcript for this student</h3>
+        ${(trs || []).map((t) => `<div class="doc"><span>📄 <b>${esc(t.period || "")}</b><br><small class="muted">${esc(t.file_name || "")} · sent ${fmtDate(t.created_at)}</small></span><span class="rowact"><button class="btn btn-outline btn-sm" data-trview="${esc(t.file_path)}">View</button><button class="btn btn-danger btn-sm" data-trdel="${t.id}" data-path="${esc(t.file_path)}">Delete</button></span></div>`).join("") || `<p class="muted" style="margin:0 0 8px">No transcript sent yet.</p>`}
+        <div class="row" style="margin-top:8px"><div class="fld"><label>Exam period / label</label><input id="trPeriod" value="End of course" maxlength="80"></div>
+        <div class="fld"><label>Transcript file (PDF, max 10 MB)</label><input type="file" id="trFile" accept="application/pdf,image/jpeg,image/png"></div></div>
+        <button class="btn btn-navy btn-sm" id="trSend">Send transcript to student</button>
+        <span class="hint">The student must rate their tutors before the download button unlocks.</span></div>` : ""}
       <h3>Decision</h3>
       <div class="statusbtns" id="sb">
         <button class="btn btn-gray" data-s="Pending">Pending</button><button class="btn btn-warn" data-s="Under Review">Under Review</button>
@@ -299,6 +306,26 @@
         msg += e2 || !r?.sent ? " (Email not sent: " + (r?.reason || e2?.message || "check the email setup") + ")" : " Email sent to student.";
       }
       toast(msg, "ok"); m.remove(); route(true); badges();
+    };
+    $$("[data-trview]", m).forEach((b) => (b.onclick = async () => { const { data } = await sb.storage.from("student-files").createSignedUrl(b.dataset.trview, 120); if (data) window.open(data.signedUrl, "_blank"); }));
+    $$("[data-trdel]", m).forEach((b) => (b.onclick = async () => {
+      if (!confirmBox("Delete this transcript?")) return;
+      await sb.storage.from("student-files").remove([b.dataset.path]);
+      const { error: e } = await sb.from("student_resources").delete().eq("id", b.dataset.trdel);
+      if (e) return errToast(e); toast("Transcript deleted.", "ok"); m.remove(); openApp(id);
+    }));
+    const tsend = $("#trSend", m);
+    if (tsend) tsend.onclick = async () => {
+      const f = $("#trFile", m).files[0], period = $("#trPeriod", m).value.trim() || "Final";
+      if (!f) return toast("Choose the transcript file first.", "err");
+      if (f.size > 10485760) return toast("File is larger than 10 MB.", "err");
+      tsend.disabled = true; tsend.textContent = "Sending…";
+      try {
+        const path = await uploadStudentFile("transcript/" + stu.id, f);
+        const { error: e } = await sb.from("student_resources").insert({ kind: "transcript", title: "End of exam transcript", student_id: stu.id, period, file_path: path, file_name: f.name });
+        if (e) { await sb.storage.from("student-files").remove([path]); throw e; }
+        toast("Transcript sent. The student can download it after rating their tutors.", "ok"); m.remove(); openApp(id);
+      } catch (err) { errToast(err); tsend.disabled = false; tsend.textContent = "Send transcript to student"; }
     };
     const rs = $("#resend", m), rp = $("#resetpw", m);
     const act = (btn, opts, okMsg) => btn && (btn.onclick = async () => {
@@ -486,6 +513,154 @@
   }
 
   // ---------- admin users ----------
+  // ---------- student files, tutors, appraisals ----------
+  const safeName = (n) => String(n).replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80);
+  async function uploadStudentFile(folder, file) {
+    const path = `${folder}/${(crypto.randomUUID ? crypto.randomUUID() : Date.now() + "" + Math.random().toString(16).slice(2))}-${safeName(file.name)}`;
+    const { error } = await sb.storage.from("student-files").upload(path, file, { contentType: file.type || "application/octet-stream" });
+    if (error) throw new Error(error.message.includes("mime") ? "That file type is not allowed. Use PDF, JPG, PNG, Word or Excel." : error.message);
+    return path;
+  }
+  async function adminApi(path, body) {
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (session ? session.access_token : "") }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || d.reason || "Request failed (" + r.status + ")");
+    return d;
+  }
+  const courseOpts = (allLabel) => [["", allLabel], ...S.courses.map((c) => [c.id, c.name])];
+  const courseName = (id) => (S.courses.find((c) => c.id === id) || {}).name || "All students";
+  const KIND_LABEL = { timetable: "🗓 Timetable", fees: "💰 Fee structure", document: "📁 Document" };
+
+  async function files() {
+    const [{ data: res }, { data: notes }, { data: stus }, { data: apps }, { data: appr }] = await Promise.all([
+      sb.from("student_resources").select("*").order("created_at", { ascending: false }),
+      sb.from("class_announcements").select("*").order("created_at", { ascending: false }).limit(50),
+      sb.from("students").select("id,reg_no,application_id"),
+      sb.from("applications").select("id,full_name").eq("status", "Approved"),
+      sb.from("tutor_appraisals").select("student_id,period"),
+    ]);
+    const shared = (res || []).filter((r) => r.kind !== "transcript"), trs = (res || []).filter((r) => r.kind === "transcript");
+    const nameOfStudent = (sid) => { const st = (stus || []).find((x) => x.id === sid); const ap = st && (apps || []).find((x) => x.id === st.application_id); return st ? `${ap ? ap.full_name : "Student"} (${st.reg_no})` : "—"; };
+    view().innerHTML = head("Student Files & Notices", `<button class="btn btn-gold btn-sm" id="up">+ Upload file</button> <button class="btn btn-navy btn-sm" id="note">+ Post notice</button>`) + `
+      <div class="alert alert-info">Files here appear in every student's portal (or only for the course you choose). To send a <b>transcript</b>, open the student's application and use <b>Transcript for this student</b>.</div>
+      <div class="panel"><h3 style="margin:0 0 8px">Timetables, fee structures and documents</h3><div class="table-wrap"><table class="t"><thead><tr><th>Type</th><th>Title</th><th>For</th><th>Posted</th><th></th></tr></thead><tbody>
+      ${shared.map((r) => `<tr><td>${KIND_LABEL[r.kind] || r.kind}</td><td><b>${esc(r.title)}</b><br><small class="muted">${esc(r.file_name || "")}${r.note ? " · " + esc(r.note) : ""}</small></td><td>${esc(courseName(r.course_id))}</td><td>${fmtDate(r.created_at)}</td>
+      <td><div class="rowact"><button class="btn btn-outline btn-sm" data-v="${esc(r.file_path)}">View</button><button class="btn btn-danger btn-sm" data-d="${r.id}" data-p="${esc(r.file_path)}">Delete</button></div></td></tr>`).join("") || `<tr><td colspan="5" class="center muted">Nothing uploaded yet.</td></tr>`}</tbody></table></div></div>
+      <div class="panel" style="margin-top:18px"><h3 style="margin:0 0 8px">Transcripts sent</h3><div class="table-wrap"><table class="t"><thead><tr><th>Student</th><th>Period</th><th>Sent</th><th>Tutor appraisal</th><th></th></tr></thead><tbody>
+      ${trs.map((r) => { const done = (appr || []).some((a) => a.student_id === r.student_id && a.period === (r.period || "Final")); return `<tr><td>${esc(nameOfStudent(r.student_id))}</td><td>${esc(r.period || "")}</td><td>${fmtDate(r.created_at)}</td><td>${done ? `<span class="tag-on">Submitted, download unlocked</span>` : `<span class="tag-off">Not yet</span>`}</td>
+      <td><div class="rowact"><button class="btn btn-outline btn-sm" data-v="${esc(r.file_path)}">View</button><button class="btn btn-danger btn-sm" data-d="${r.id}" data-p="${esc(r.file_path)}">Delete</button></div></td></tr>`; }).join("") || `<tr><td colspan="5" class="center muted">No transcripts sent yet.</td></tr>`}</tbody></table></div></div>
+      <div class="panel" style="margin-top:18px"><h3 style="margin:0 0 8px">Notices to students</h3><div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>Title</th><th>From</th><th>For</th><th></th></tr></thead><tbody>
+      ${(notes || []).map((n) => `<tr><td>${fmtDate(n.created_at)}</td><td><b>${esc(n.title)}</b><br><small class="muted">${esc((n.body || "").slice(0, 100))}</small></td><td>${esc(n.author_name)} <small class="muted">(${n.author_type})</small></td><td>${esc(courseName(n.course_id))}</td><td><button class="btn btn-danger btn-sm" data-n="${n.id}">Delete</button></td></tr>`).join("") || `<tr><td colspan="5" class="center muted">No notices yet.</td></tr>`}</tbody></table></div></div>`;
+
+    $("#up").onclick = () => formModal({
+      title: "Upload file for students", submitLabel: "Upload",
+      fields: [{ key: "kind", label: "What is it?", type: "select", options: [["timetable", "Timetable"], ["fees", "Fee structure"], ["document", "Other document"]] },
+        { key: "title", label: "Title", required: true, hint: 'e.g. "Timetable – Term 1 2027"' },
+        { key: "course_id", label: "Send to", type: "select", options: courseOpts("All students") },
+        { key: "note", label: "Note (optional)" },
+        { key: "file", label: "File (PDF, JPG, PNG, Word or Excel, max 10 MB)", type: "file", accept: ".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx", required: true }],
+      onSubmit: async (v) => {
+        if (!v.file) throw new Error("Choose a file.");
+        if (v.file.size > 10485760) throw new Error("File is larger than 10 MB.");
+        const path = await uploadStudentFile(v.kind, v.file);
+        const { error } = await sb.from("student_resources").insert({ kind: v.kind, title: v.title, note: v.note || null, course_id: v.course_id || null, file_path: path, file_name: v.file.name });
+        if (error) { await sb.storage.from("student-files").remove([path]); throw error; }
+        toast("Uploaded. Students can see it now.", "ok"); route(true);
+      },
+    });
+    $("#note").onclick = () => formModal({
+      title: "Post notice to students", submitLabel: "Post",
+      fields: [{ key: "title", label: "Title", required: true }, { key: "body", label: "Message", type: "textarea", required: true }, { key: "course_id", label: "Send to", type: "select", options: courseOpts("All students") }],
+      onSubmit: async (v) => {
+        const { error } = await sb.from("class_announcements").insert({ title: v.title, body: v.body, course_id: v.course_id || null, author_type: "admin", author_name: S.name || "Administration" });
+        if (error) throw error; toast("Notice posted.", "ok"); route(true);
+      },
+    });
+    view().onclick = async (e) => {
+      const vw = e.target.closest("[data-v]"), dl = e.target.closest("[data-d]"), nt = e.target.closest("[data-n]");
+      if (vw) { const { data } = await sb.storage.from("student-files").createSignedUrl(vw.dataset.v, 120); if (data) window.open(data.signedUrl, "_blank"); }
+      if (dl && confirmBox("Delete this file? Students will no longer see it.")) {
+        await sb.storage.from("student-files").remove([dl.dataset.p]);
+        const { error } = await sb.from("student_resources").delete().eq("id", dl.dataset.d);
+        if (error) errToast(error); else { toast("Deleted.", "ok"); route(true); }
+      }
+      if (nt && confirmBox("Delete this notice?")) { const { error } = await sb.from("class_announcements").delete().eq("id", nt.dataset.n); if (error) errToast(error); else { toast("Deleted.", "ok"); route(true); } }
+    };
+  }
+
+  async function tutors() {
+    const [{ data: ts }, { data: links }] = await Promise.all([sb.from("tutors").select("*").order("full_name"), sb.from("tutor_courses").select("*")]);
+    const classesOf = (tid) => (links || []).filter((l) => l.tutor_id === tid).map((l) => l.course_id);
+    view().innerHTML = head("Tutors", `<button class="btn btn-gold btn-sm" id="add">+ Add tutor</button>`) + `
+      <div class="alert alert-info">Tutors log in at <b>/tutor-login.html</b> with their email and the temporary password shown when you create the account (it is also emailed). A tutor's <b>classes</b> are the courses you tick here: they can send announcements to those students and start online classes.</div>
+      <div class="panel"><div class="table-wrap"><table class="t"><thead><tr><th>Name</th><th>Email / Phone</th><th>Classes</th><th>Status</th><th></th></tr></thead><tbody>
+      ${(ts || []).map((t) => `<tr><td><b>${esc(t.full_name)}</b></td><td>${esc(t.email)}<br><small class="muted">${esc(t.phone || "")}</small></td><td>${classesOf(t.id).map((id) => esc(courseName(id))).join(", ") || "<span class=muted>none</span>"}</td>
+      <td><span class="${t.active ? "tag-on" : "tag-off"}">${t.active ? "Active" : "Switched off"}</span></td>
+      <td><div class="rowact"><button class="btn btn-outline btn-sm" data-e="${t.id}">Edit</button><button class="btn btn-outline btn-sm" data-r="${t.id}">Reset password</button></div></td></tr>`).join("") || `<tr><td colspan="5" class="center muted">No tutors yet.</td></tr>`}</tbody></table></div></div>`;
+
+    const modal = (t) => {
+      const mine = t ? classesOf(t.id) : [];
+      const m = openModal(`<div class="modal-head"><h3>${t ? "Edit tutor" : "Add tutor"}</h3><button class="x" data-close>&times;</button></div>
+        <form class="modal-body" novalidate><div class="alert alert-err" style="display:none" id="fmErr"></div>
+        <div class="fld"><label>Full name <span class="req">*</span></label><input name="full_name" value="${esc(t?.full_name || "")}"></div>
+        <div class="fld"><label>Email <span class="req">*</span></label><input name="email" type="email" value="${esc(t?.email || "")}" ${t ? "disabled" : ""}></div>
+        <div class="fld"><label>Phone</label><input name="phone" value="${esc(t?.phone || "")}"></div>
+        <div class="fld"><label>Classes this tutor teaches (tick all that apply)</label><div style="max-height:200px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px">
+          ${S.courses.map((c) => `<label class="check" style="display:flex;gap:8px;margin:4px 0"><input type="checkbox" name="course" value="${c.id}" ${mine.includes(c.id) ? "checked" : ""}><span>${esc(c.name)}</span></label>`).join("")}</div></div>
+        ${t ? `<div class="fld"><label class="check"><input type="checkbox" name="active" ${t.active ? "checked" : ""}><span>Account active</span></label></div>` : ""}
+        <div class="modal-foot"><button type="button" class="btn btn-outline" data-close>Cancel</button><button class="btn btn-navy">${t ? "Save" : "Create tutor"}</button></div></form>`);
+      const form = $("form", m), showErr = (x) => { const b = $("#fmErr", m); b.textContent = x; b.style.display = "block"; };
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = form.elements, course_ids = $$("input[name=course]:checked", form).map((x) => x.value);
+        if (!f.full_name.value.trim()) return showErr("Enter the tutor's name.");
+        if (!t && !f.email.value.trim()) return showErr("Enter the tutor's email.");
+        const btn = $(".btn-navy", form); btn.disabled = true;
+        try {
+          if (t) { await adminApi("/api/admin/tutor", { action: "update", id: t.id, full_name: f.full_name.value, phone: f.phone.value, active: f.active.checked, course_ids }); m.remove(); toast("Tutor saved.", "ok"); route(true); }
+          else {
+            const r = await adminApi("/api/admin/tutor", { action: "create", full_name: f.full_name.value, email: f.email.value, phone: f.phone.value, course_ids });
+            m.remove(); route(true); showPassword(f.email.value, r);
+          }
+        } catch (err) { showErr(err.message); btn.disabled = false; }
+      });
+    };
+    const showPassword = (email, r) => openModal(`<div class="modal-head"><h3>Tutor login</h3><button class="x" data-close>&times;</button></div><div class="modal-body">
+      <div class="alert alert-ok"><b>Account ready.</b> Give the tutor these details (shown only once):<br><br>Email: <b>${esc(email)}</b><br>Temporary password: <b style="font-size:1.2rem;letter-spacing:1px">${esc(r.temp_password)}</b><br>Login page: <b>/tutor-login.html</b></div>
+      <p class="muted">${r.sent ? "The same details were emailed to the tutor." : "Email was not sent (" + esc(r.reason || "email not set up") + "). Please give the password to the tutor yourself."}</p>
+      <div class="modal-foot"><button class="btn btn-navy" data-close>Done</button></div></div>`);
+    $("#add").onclick = () => modal(null);
+    view().onclick = async (e) => {
+      const ed = e.target.closest("[data-e]"), rs = e.target.closest("[data-r]");
+      if (ed) modal(ts.find((x) => x.id === ed.dataset.e));
+      if (rs) { const t = ts.find((x) => x.id === rs.dataset.r); if (!confirmBox(`Reset ${t.full_name}'s password? A new temporary password will be created.`)) return;
+        try { const r = await adminApi("/api/admin/tutor", { action: "reset_password", id: t.id }); showPassword(t.email, r); } catch (err) { errToast(err); } }
+    };
+  }
+
+  async function appraisals() {
+    const [{ data: rows }, { data: ts }, { data: stus }, { data: apps }] = await Promise.all([
+      sb.from("tutor_appraisals").select("*").order("created_at", { ascending: false }),
+      sb.from("tutors").select("id,full_name").order("full_name"),
+      sb.from("students").select("id,reg_no,application_id"),
+      sb.from("applications").select("id,full_name").eq("status", "Approved"),
+    ]);
+    const who = (sid) => { const st = (stus || []).find((x) => x.id === sid); const ap = st && (apps || []).find((x) => x.id === st.application_id); return st ? `${ap ? ap.full_name : "Student"} (${st.reg_no})` : "—"; };
+    const stars = (n) => "★".repeat(Math.round(n)) + "☆".repeat(5 - Math.round(n));
+    const cards = (ts || []).map((t) => {
+      const mine = (rows || []).filter((r) => r.tutor_id === t.id);
+      if (!mine.length) return `<div class="panel" style="margin-bottom:16px"><h3 style="margin:0">${esc(t.full_name)}</h3><p class="muted" style="margin:6px 0 0">No appraisals yet.</p></div>`;
+      const avg = mine.reduce((a, r) => a + r.rating, 0) / mine.length;
+      const dist = [5, 4, 3, 2, 1].map((n) => { const c = mine.filter((r) => r.rating === n).length; return `<div style="display:flex;align-items:center;gap:8px;font-size:.85rem"><span style="width:14px">${n}</span><div style="flex:1;background:#eef1f7;border-radius:6px;height:10px"><div style="width:${Math.round((c / mine.length) * 100)}%;background:var(--gold);height:10px;border-radius:6px"></div></div><span style="width:26px;text-align:right">${c}</span></div>`; }).join("");
+      return `<div class="panel" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px"><div><h3 style="margin:0">${esc(t.full_name)}</h3>
+        <div style="font-size:1.5rem;color:var(--gold)">${stars(avg)} <b style="color:var(--navy);font-size:1.1rem">${avg.toFixed(1)}</b> <span class="muted" style="font-size:.9rem">/ 5 · ${mine.length} rating${mine.length === 1 ? "" : "s"}</span></div></div><div style="min-width:220px">${dist}</div></div>
+        <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700;color:var(--navy)">Show individual ratings and comments</summary><div class="table-wrap"><table class="t"><thead><tr><th>Student</th><th>Rating</th><th>Comment</th><th>Period</th><th>Date</th></tr></thead><tbody>
+        ${mine.map((r) => `<tr><td>${esc(who(r.student_id))}</td><td><b>${r.rating}</b>/5</td><td>${esc(r.comment || "")}</td><td>${esc(r.period)}</td><td>${fmtDate(r.created_at)}</td></tr>`).join("")}</tbody></table></div></details></div>`;
+    }).join("");
+    view().innerHTML = head("Tutor Appraisals") + `<div class="alert alert-info">Students rate their tutors from 1 (lowest) to 5 (highest) before they can download their transcript. Only administrators can see these results.</div>` + (cards || `<div class="panel"><p class="muted" style="margin:0">No tutors yet. Add tutors first.</p></div>`);
+  }
+
   async function admins() {
     const { data, error } = await sb.rpc("list_admins"); if (error) throw error;
     view().innerHTML = head("Admin Users", `<button class="btn btn-gold btn-sm" id="add">+ Add admin</button>`) + `

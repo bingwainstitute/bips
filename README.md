@@ -48,6 +48,22 @@ Students log in with a secure cookie session (8 hours), 5 wrong passwords lock t
 Optional env var: `SITE_URL` (e.g. `https://bips.onrender.com`) so email links always use your main address. Optional: `SESSION_SECRET`.
 Recommended: Supabase → Authentication → Providers → Email → turn **off** "Allow new users to sign up" (admins are added by you in the dashboard).
 
+## 3b. Tutors, student files, appraisals and online classes
+**One-time setup:** run `supabase/classroom-portal.sql` in Supabase → SQL Editor (after `student-portal.sql`).
+
+**Admin dashboard** gets three new pages:
+- **Tutors**: add a tutor (name, email, the courses they teach). A temporary password is shown once and emailed. Use *Reset password* if they forget it.
+- **Student Files**: upload a **timetable**, **fee structure** or other document for all students or one course, and post notices. Re-upload a newer timetable any time; students always see the latest first (marked *New*).
+- **Tutor Appraisals**: average rating (1 to 5), distribution, and every student's comment per tutor.
+- **Transcripts**: open a student's application → *Transcript for this student* → choose file → *Send transcript to student*.
+
+**Student portal** shows live classes, announcements (from admin and tutors), timetable, fee structure, documents and the transcript. The transcript download is **locked until the student ticks a 1 to 5 rating for each of their tutors and submits**.
+
+**Tutor portal** (`/tutor-login.html`): choose a class, see its students, send announcements, and create an online class link (video+audio+chat, audio+chat or text only). Links are valid for **3 hours**, then stop working and end the session. The lecturer can mute any student, allow students to unmute, remove a student and end the class; students cannot mute the lecturer.
+
+**Online class limits:** classes run browser-to-browser (WebRTC), best for up to about **20 to 25 people**. Students send audio only; the lecturer sends video. On some mobile networks a direct connection is blocked; to fix that add a TURN server in Render environment variables: `TURN_URL` (e.g. `turn:your-turn-host:3478`), `TURN_USERNAME`, `TURN_CREDENTIAL`. For very large classes use a dedicated service (LiveKit, Jitsi, Daily).
+Keep the Render service awake (UptimeRobot on `/health`), because live classes use a long-lived connection.
+
 ## 4. First things to do in the admin
 - **Settings & Contacts**: phone, WhatsApp, email, address, office hours, map, social links. These update the whole website instantly.
 - **Courses**: set real fees, durations and entry requirements (currently placeholders).

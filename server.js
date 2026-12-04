@@ -87,28 +87,29 @@ function verifyPassword(pw, stored) {
 }
 const DUMMY_HASH = hashPassword("dummy-password-for-timing");
 const SESSION_SECRET = () => env("SESSION_SECRET") || crypto.createHash("sha256").update("bips-session|" + SERVICE()).digest("hex");
-const COOKIE = "bips_student";
-function signSession(studentId, ttlMs = 8 * 3600_000) {
-  const payload = `${studentId}.${Date.now() + ttlMs}`;
+const COOKIES = { student: "bips_student", tutor: "bips_tutor" };
+function signToken(role, id, ttlMs = 8 * 3600_000) {
+  const payload = `${role}.${id}.${Date.now() + ttlMs}`;
   const sig = crypto.createHmac("sha256", SESSION_SECRET()).update(payload).digest("base64url");
   return `${payload}.${sig}`;
 }
-function readSession(req) {
-  const m = (req.headers.cookie || "").split(/;\s*/).find((c) => c.startsWith(COOKIE + "="));
+function readToken(req, role) {
+  const name = COOKIES[role];
+  const m = (req.headers.cookie || "").split(/;\s*/).find((c) => c.startsWith(name + "="));
   if (!m) return null;
-  const tok = decodeURIComponent(m.slice(COOKIE.length + 1));
+  const tok = decodeURIComponent(m.slice(name.length + 1));
   const i = tok.lastIndexOf(".");
   if (i < 0) return null;
   const payload = tok.slice(0, i), sig = tok.slice(i + 1);
   const want = crypto.createHmac("sha256", SESSION_SECRET()).update(payload).digest("base64url");
   if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
-  const [sid, exp] = payload.split(".");
-  if (!/^[0-9a-f-]{36}$/i.test(sid) || Number(exp) < Date.now()) return null;
-  return sid;
+  const [r, id, exp] = payload.split(".");
+  if (r !== role || !/^[0-9a-f-]{36}$/i.test(id) || Number(exp) < Date.now()) return null;
+  return id;
 }
 const isHttps = (req) => req.headers["x-forwarded-proto"] === "https" || !!req.socket.encrypted;
-const cookieHeader = (req, value, maxAge) =>
-  `${COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isHttps(req) ? "; Secure" : ""}`;
+const cookieHeader = (req, value, maxAge, role = "student") =>
+  `${COOKIES[role]}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isHttps(req) ? "; Secure" : ""}`;
 const siteUrl = (req) => (env("SITE_URL") || `${isHttps(req) ? "https" : "http"}://${req.headers.host}`).replace(/\/+$/, "");
 
 // login attempt limiter: 5 wrong passwords per registration number / 25 per IP, per 15 minutes
@@ -275,14 +276,14 @@ async function handleStudent(req, res, p, ip) {
     const ctx = await studentContext(st.id);
     if (!ctx) return json(res, 403, { error: "Your portal access is not active. Please contact the admissions office." });
     fails.delete("r:" + reg);
-    return json(res, 200, { ok: true, password_changed: cred.password_changed }, { "Set-Cookie": cookieHeader(req, signSession(st.id), 8 * 3600) });
+    return json(res, 200, { ok: true, password_changed: cred.password_changed }, { "Set-Cookie": cookieHeader(req, signToken("student", st.id), 8 * 3600) });
   }
 
   if (p === "/api/student/logout" && req.method === "POST") {
     return json(res, 200, { ok: true }, { "Set-Cookie": cookieHeader(req, "", 0) });
   }
 
-  const sid = readSession(req);
+  const sid = readToken(req, "student");
   if (!sid) return json(res, 401, { error: "Please log in." });
   const ctx = await studentContext(sid);
   if (!ctx) return json(res, 401, { error: "Please log in.", expired: true }, { "Set-Cookie": cookieHeader(req, "", 0) });
@@ -318,6 +319,12 @@ async function handleStudent(req, res, p, ip) {
   }
   return json(res, 404, { error: "Not found" });
 }
+
+// ---------- portal + classroom modules ----------
+const ctx = { sbRest, first, json, readBody, readToken, signToken, cookieHeader, hashPassword, verifyPassword, DUMMY_HASH, failCount, addFail, fails, siteUrl, crypto, env, esc,
+  SERVICE, SUPABASE_URL, studentContext, requireAdmin, getSettings, layout, sendMail };
+ctx.rooms = require("./classroom.js")(ctx);
+const portal = require("./portal.js")(ctx);
 
 // ---------- tiny rate limiter (per IP, per minute) ----------
 const hits = new Map();
@@ -388,6 +395,8 @@ const server = http.createServer(async (req, res) => {
       try { body = await readBody(req); } catch (e) { return json(res, 400, { error: String(e.message) }); }
       return await handleSendEmail(req, res, body);
     }
+    if (await ctx.rooms.handle(req, res, p)) return;
+    if (await portal.handle(req, res, p)) return;
     if (p.startsWith("/api/student/")) {
       const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
       return await handleStudent(req, res, p, ip);

@@ -253,3 +253,11 @@ table.t tr:nth-child(even) td{background:#fafbfe}
 @media(prefers-reduced-motion:reduce){.ticker-track{animation:none;white-space:normal;padding:9px 14px}.ticker .grp.dup{display:none}}
 
 .di{width:1em;height:1em;display:block}
+
+/* student / tutor portals */
+.frow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.frow:last-child{border-bottom:0}
+.rate{display:flex;gap:8px;flex-wrap:wrap}
+.rate label{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;font-weight:600;background:#fff}
+.rate label.on{background:#fff7e0;border-color:var(--gold)}
+.rate input{width:18px;height:18px;accent-color:var(--navy)}

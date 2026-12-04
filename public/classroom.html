@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Online Class – BIPS</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/classroom.css">
+</head>
+<body class="cr">
+<div id="lobby" class="cr-lobby">
+  <div class="cr-card">
+    <img src="assets/logo.png" alt="BIPS" width="84" height="84">
+    <h1 id="lTitle">Online class</h1>
+    <p id="lSub" class="muted">Checking your class link…</p>
+    <div id="lMsg"></div>
+    <div id="lActions"></div>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header class="cr-top">
+    <div class="cr-title"><b id="title"></b> <span class="cr-tag" id="modeTag"></span></div>
+    <div class="cr-timer" id="timer" title="This class link expires 3 hours after it was created"></div>
+    <div class="cr-status" id="net"></div>
+  </header>
+  <main class="cr-main">
+    <section class="cr-stage" id="stage">
+      <div class="cr-video-wrap" id="videoWrap">
+        <video id="hostVideo" autoplay playsinline></video>
+        <div class="cr-nohost" id="noHost">Waiting for the lecturer…</div>
+        <div class="cr-name" id="hostName"></div>
+      </div>
+      <div id="notice" class="cr-notice" hidden></div>
+    </section>
+    <aside class="cr-side">
+      <div class="cr-tabs"><button class="on" data-tab="chat">💬 Chat</button><button data-tab="people">👥 People <span id="count">0</span></button></div>
+      <div class="cr-panel" id="chatPanel"><div class="cr-msgs" id="msgs"></div>
+        <form class="cr-send" id="chatForm"><input id="chatInput" maxlength="500" placeholder="Type a message…" autocomplete="off"><button class="btn btn-gold btn-sm">Send</button></form></div>
+      <div class="cr-panel" id="peoplePanel" hidden><div id="hostTools" class="cr-hosttools" hidden>
+        <button class="btn btn-outline btn-sm" id="muteAll">🔇 Mute all students</button>
+        <button class="btn btn-outline btn-sm" id="allowAll">🎙 Allow all to unmute</button></div>
+        <ul class="cr-people" id="people"></ul></div>
+    </aside>
+  </main>
+  <footer class="cr-bar" id="bar"></footer>
+  <div id="audios" hidden></div>
+</div>
+
+<div id="ended" class="cr-ended" hidden><div class="cr-card"><h1>Class ended</h1><p id="endedMsg"></p><a class="btn btn-gold" id="endedBack" href="student.html">Back to portal</a></div></div>
+<script src="js/classroom.js"></script>
+</body></html>
