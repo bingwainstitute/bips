@@ -46,6 +46,8 @@ module.exports = function createPortal(c) {
     const { signedURL } = await r.json();
     return `${c.SUPABASE_URL()}/storage/v1${signedURL}${signedURL.includes("?") ? "&" : "?"}download=${q(filename || "file")}`;
   }
+  // the courses a class link is for (empty = legacy link open to any student)
+  const roomCourses = (r) => [...new Set([r.course_id, ...(Array.isArray(r.course_ids) ? r.course_ids : [])].filter(Boolean))];
   const tempPassword = () => crypto.randomBytes(9).toString("base64url").replace(/[-_]/g, "x").slice(0, 10);
   const okLink = (req, link) => {
     link = clean(link, 300); if (!link) return "";
@@ -68,7 +70,7 @@ module.exports = function createPortal(c) {
       const [anns, resAll, rooms, tutorsAll] = await Promise.all([
         sbRest("class_announcements?select=*&order=created_at.desc&limit=100"),
         sbRest("student_resources?select=id,kind,title,note,course_id,student_id,period,file_name,created_at&order=created_at.desc&limit=300"),
-        sbRest("class_rooms?select=id,title,mode,expires_at,course_id,tutor_id&ended_at=is.null"),
+        sbRest("class_rooms?select=*&ended_at=is.null"),
         sbRest("tutors?select=id,full_name"),
       ]);
       const forMe = (x) => !x.course_id || x.course_id === cid;
@@ -82,7 +84,7 @@ module.exports = function createPortal(c) {
         timetable: shared("timetable"), fees: shared("fees"), documents: shared("document"),
         transcripts: trs.map((t) => ({ id: t.id, title: t.title, note: t.note, period: t.period || "Final", file_name: t.file_name, created_at: t.created_at, unlocked: states[t.period || "Final"].missing.length === 0 })),
         appraisals: Object.entries(states).filter(([, s]) => s.missing.length).map(([period, s]) => ({ period, tutors: s.missing.map((t) => ({ id: t.id, name: t.full_name })) })),
-        live: (rooms || []).filter((r) => Date.parse(r.expires_at) > Date.now() && forMe(r)).map((r) => ({ id: r.id, title: r.title, mode: r.mode, expires_at: r.expires_at, tutor: nameOf(r.tutor_id) })),
+        live: (rooms || []).filter((r) => Date.parse(r.expires_at) > Date.now() && (!roomCourses(r).length || roomCourses(r).includes(cid))).map((r) => ({ id: r.id, title: r.title, mode: r.mode, expires_at: r.expires_at, tutor: nameOf(r.tutor_id) })),
       });
       return true;
     }
@@ -166,12 +168,14 @@ module.exports = function createPortal(c) {
       }
       if (p === "/api/tutor/announce" && req.method === "POST") {
         let body; try { body = await readBody(req, 10_000); } catch (e) { json(res, 400, { error: String(e.message) }); return true; }
-        if (!myCourse(body.course_id)) { json(res, 403, { error: "That class is not assigned to you." }); return true; }
+        const ids = [...new Set((Array.isArray(body.course_ids) ? body.course_ids : [body.course_id]).filter(Boolean))];
+        if (!ids.length) { json(res, 400, { error: "Choose at least one class." }); return true; }
+        if (ids.some((x) => !myCourse(x))) { json(res, 403, { error: "One of those classes is not assigned to you." }); return true; }
         const title = clean(body.title, 120), text = clean(body.body, 2000);
         if (!title) { json(res, 400, { error: "Please enter a title." }); return true; }
         const link = okLink(req, body.link); if (link === null) { json(res, 400, { error: "That link is not allowed." }); return true; }
-        await sbRest("class_announcements", { method: "POST", body: JSON.stringify({ course_id: body.course_id, author_type: "tutor", tutor_id: t.id, author_name: t.full_name, title, body: text || null, link: link || null }), headers: { Prefer: "return=minimal" } });
-        json(res, 200, { ok: true });
+        await sbRest("class_announcements", { method: "POST", body: JSON.stringify(ids.map((course_id) => ({ course_id, author_type: "tutor", tutor_id: t.id, author_name: t.full_name, title, body: text || null, link: link || null }))), headers: { Prefer: "return=minimal" } });
+        json(res, 200, { ok: true, classes: ids.length });
         return true;
       }
       if (p === "/api/tutor/announcements" && req.method === "GET") {
@@ -181,7 +185,9 @@ module.exports = function createPortal(c) {
       }
       if (p === "/api/tutor/room" && req.method === "POST") {
         let body; try { body = await readBody(req, 5_000); } catch (e) { json(res, 400, { error: String(e.message) }); return true; }
-        if (!myCourse(body.course_id)) { json(res, 403, { error: "That class is not assigned to you." }); return true; }
+        const ids = [...new Set((Array.isArray(body.course_ids) ? body.course_ids : [body.course_id]).filter(Boolean))];
+        if (!ids.length) { json(res, 400, { error: "Choose at least one class for this link." }); return true; }
+        if (ids.some((x) => !myCourse(x))) { json(res, 403, { error: "One of those classes is not assigned to you." }); return true; }
         const mode = ["video", "audio", "text"].includes(body.mode) ? body.mode : null;
         const title = clean(body.title, 100) || "Online class";
         if (!mode) { json(res, 400, { error: "Choose video, audio or text." }); return true; }
@@ -189,13 +195,18 @@ module.exports = function createPortal(c) {
         if (active.length >= 5) { json(res, 400, { error: "You already have 5 active class links. End one first." }); return true; }
         const id = crypto.randomBytes(12).toString("base64url");
         const expires = new Date(Date.now() + 3 * 3600_000).toISOString();
-        await sbRest("class_rooms", { method: "POST", body: JSON.stringify({ id, tutor_id: t.id, course_id: body.course_id, title, mode, expires_at: expires }), headers: { Prefer: "return=minimal" } });
+        const row = { id, tutor_id: t.id, course_id: ids[0], title, mode, expires_at: expires };
+        try { await sbRest("class_rooms", { method: "POST", body: JSON.stringify({ ...row, course_ids: ids }), headers: { Prefer: "return=minimal" } }); }
+        catch (e) {
+          if (!/course_ids/.test(String(e.message)) || ids.length > 1) { json(res, 500, { error: ids.length > 1 && /course_ids/.test(String(e.message)) ? "To share one link with several classes, run classroom-update.sql in Supabase first." : "Could not create the class link." }); return true; }
+          await sbRest("class_rooms", { method: "POST", body: JSON.stringify(row), headers: { Prefer: "return=minimal" } });   // older database: single class only
+        }
         json(res, 200, { id, mode, title, expires_at: expires, url: `${siteUrl(req)}/classroom.html?room=${id}` });
         return true;
       }
       if (p === "/api/tutor/rooms" && req.method === "GET") {
         const rows = (await sbRest(`class_rooms?select=*&tutor_id=eq.${t.id}&ended_at=is.null&order=created_at.desc`)) || [];
-        json(res, 200, { rooms: rows.filter((r) => Date.parse(r.expires_at) > Date.now()).map((r) => ({ id: r.id, title: r.title, mode: r.mode, course: (myCourse(r.course_id) || {}).name || "", course_id: r.course_id, expires_at: r.expires_at, url: `${siteUrl(req)}/classroom.html?room=${r.id}` })) });
+        json(res, 200, { rooms: rows.filter((r) => Date.parse(r.expires_at) > Date.now()).map((r) => ({ id: r.id, title: r.title, mode: r.mode, course: roomCourses(r).map((x) => (myCourse(x) || {}).name).filter(Boolean).join(", "), course_ids: roomCourses(r), expires_at: r.expires_at, url: `${siteUrl(req)}/classroom.html?room=${r.id}` })) });
         return true;
       }
       if (p === "/api/tutor/room/end" && req.method === "POST") {

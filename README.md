@@ -64,6 +64,14 @@ Recommended: Supabase → Authentication → Providers → Email → turn **off*
 **Online class limits:** classes run browser-to-browser (WebRTC), best for up to about **20 to 25 people**. Students send audio only; the lecturer sends video. On some mobile networks a direct connection is blocked; to fix that add a TURN server in Render environment variables: `TURN_URL` (e.g. `turn:your-turn-host:3478`), `TURN_USERNAME`, `TURN_CREDENTIAL`. For very large classes use a dedicated service (LiveKit, Jitsi, Daily).
 Keep the Render service awake (UptimeRobot on `/health`), because live classes use a long-lived connection.
 
+## 3c. LiveKit (better video classes, student cameras, bigger classes)
+1. Create a free project at livekit.io. In the project settings copy the **WebSocket URL** (looks like `wss://yourproject.livekit.cloud`), the **API Key** and the **API Secret**.
+2. In Render → Environment add `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, then redeploy.
+3. That is all. **Video and audio classes now run on LiveKit** (lecturer video, student microphones and optional cameras, screen sharing, chat, raise hand). Text-only classes keep using the built-in system so they do not use LiveKit minutes. Remove the three variables to go back to the built-in system.
+The same rules apply: class links last 3 hours then the server closes the LiveKit room; only the lecturer can mute, allow, remove or end; a muted student cannot publish until the lecturer clicks *Allow mic*, even if they refresh. Check livekit.io/pricing for the free plan limits.
+
+**Sharing a link with several classes:** run `supabase/classroom-update.sql` once. In the Tutor Portal tick the classes that may join, and use *Send link to students…* to post the link to the classes you choose. A student can only join if their registered course is one of the ticked classes; otherwise the page says which course the class is for.
+
 ## 4. First things to do in the admin
 - **Settings & Contacts**: phone, WhatsApp, email, address, office hours, map, social links. These update the whole website instantly.
 - **Courses**: set real fees, durations and entry requirements (currently placeholders).

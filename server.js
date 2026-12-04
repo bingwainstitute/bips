@@ -412,3 +412,4 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => console.log(`BIPS server listening on :${PORT}`));
+ctx.rooms.restore().catch((e) => console.warn("LiveKit restore skipped:", e.message));

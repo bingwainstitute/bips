@@ -25,15 +25,15 @@
 
   const card = (icon, title, body, id) => `<div class="statuscard" ${id ? `id="${id}"` : ""} style="margin-top:22px"><h3 style="margin-top:0">${icon} ${title}</h3>${body}</div>`;
 
-  const live = dash.live.length ? card("🔴", "Live classes now", dash.live.map((r) => `
+  const liveHtml = (dash) => dash.live.length ? card("🔴", "Live classes now", dash.live.map((r) => `
     <div class="frow"><div><b>${esc(r.title)}</b> <span class="badge">${esc(r.mode)}</span><div class="muted" style="font-size:.85rem">${esc(r.tutor)} · link closes in ${Math.floor(left(r.expires_at) / 60)}h ${left(r.expires_at) % 60}m</div></div>
       <a class="btn btn-gold btn-sm" href="classroom.html?room=${r.id}">Join class</a></div>`).join("")) : "";
 
-  const anns = card("📣", "Announcements", dash.announcements.length ? dash.announcements.map((a) => `
+  const annHtml = (dash) => card("📣", "Announcements", dash.announcements.length ? dash.announcements.map((a) => `
     <div class="frow" style="align-items:flex-start"><div><b>${esc(a.title)}</b> <span class="badge">${a.author_type === "admin" ? "Admin" : "Tutor"}</span>
       <div class="muted" style="font-size:.82rem">${esc(a.author_name)} · ${fmtDate(a.created_at)}</div>
       ${a.body ? `<div style="white-space:pre-line;margin-top:4px">${esc(a.body)}</div>` : ""}</div>
-      ${a.link ? `<a class="btn btn-gold btn-sm" href="${esc(a.link)}">Open link</a>` : ""}</div>`).join("") : `<p class="muted" style="margin:0">No announcements yet.</p>`);
+      ${a.link ? `<a class="btn btn-gold btn-sm" href="${esc(a.link)}">${/classroom\.html/.test(a.link) ? "Join class" : "Open link"}</a>` : ""}</div>`).join("") : `<p class="muted" style="margin:0">No announcements yet.</p>`);
 
   const transcripts = card("🎓", "My transcript", dash.transcripts.length ? dash.transcripts.map((t) => t.unlocked ? `
     <div class="frow"><div><b>${esc(t.title)}</b> <span class="badge st-Approved">Ready</span><div class="muted" style="font-size:.85rem">${esc(t.period)} · sent ${fmtDate(t.created_at)}</div></div>
@@ -49,8 +49,8 @@
       <div style="font-size:2rem;font-weight:800;color:var(--navy);letter-spacing:1px">${esc(d.reg_no)}</div>
       <span class="badge st-Approved">Admitted</span>
     </div>
-    ${live}
-    ${anns}
+    <div id="liveBox">${liveHtml(dash)}</div>
+    <div id="annBox">${annHtml(dash)}</div>
     ${card("🗓", "Timetable", fileList(dash.timetable, "No timetable has been posted yet."))}
     ${card("💰", "Fee structure", `${fee ? `<p style="margin:0 0 8px">Your course fee: <b>${fee}</b></p>` : ""}${fileList(dash.fees, "The fee structure has not been posted yet.")}`)}
     ${dash.documents.length ? card("📁", "Documents from the school", fileList(dash.documents, "")) : ""}
@@ -130,5 +130,8 @@
     } catch (err) { al.innerHTML = `<div class="alert alert-err">Could not reach the server.</div>`; }
     b.disabled = false; b.textContent = "Update password";
   });
+  setInterval(async () => {   // new announcements and live classes appear without reloading
+    try { const fresh = await get("/api/student/dashboard"); $("#liveBox").innerHTML = liveHtml(fresh); $("#annBox").innerHTML = annHtml(fresh); } catch (e) { /* ignore */ }
+  }, 30000);
   $("#out").onclick = async () => { try { await fetch("/api/student/logout", { method: "POST", credentials: "same-origin" }); } catch (e) {} location.href = "student-login.html"; };
 })();

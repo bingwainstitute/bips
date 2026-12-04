@@ -31,6 +31,7 @@
         <div class="cr-nohost" id="noHost">Waiting for the lecturer…</div>
         <div class="cr-name" id="hostName"></div>
       </div>
+      <div class="cr-grid" id="grid" hidden></div>
       <div id="notice" class="cr-notice" hidden></div>
     </section>
     <aside class="cr-side">
@@ -48,5 +49,17 @@
 </div>
 
 <div id="ended" class="cr-ended" hidden><div class="cr-card"><h1>Class ended</h1><p id="endedMsg"></p><a class="btn btn-gold" id="endedBack" href="student.html">Back to portal</a></div></div>
-<script src="js/classroom.js"></script>
+<script>
+(async () => {
+  const id = new URLSearchParams(location.search).get("room") || "";
+  let engine = "p2p";
+  try { const r = await fetch("/api/room/" + encodeURIComponent(id) + "/info", { credentials: "same-origin" }); if (r.ok) engine = (await r.json()).engine || "p2p"; } catch (e) {}
+  const add = (src) => new Promise((ok, bad) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => bad(new Error(src)); document.head.appendChild(s); });
+  if (engine === "livekit") {
+    try { await add("https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"); await add("js/classroom-lk.js"); return; }
+    catch (e) { console.warn("LiveKit could not load, using the built-in classroom", e); }
+  }
+  await add("js/classroom.js");
+})();
+</script>
 </body></html>

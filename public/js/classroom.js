@@ -26,6 +26,14 @@
       $("#lActions").innerHTML = `<a class="btn btn-gold" href="student-login.html?next=${next}">🎓 Student login</a><a class="btn btn-outline-light" href="tutor-login.html?next=${next}" style="border:1px solid #2f4478;color:#fff">Lecturer login</a>`;
       return;
     }
+    if (r.status === 403) {
+      $("#lTitle").textContent = "You can't join this class";
+      $("#lSub").textContent = d.error || "This account is not part of this class.";
+      const next = encodeURIComponent(`classroom.html?room=${roomId}`);
+      $("#lActions").innerHTML = `<button class="btn btn-gold" id="swBtn">Log out and use another account</button><a class="btn" href="student.html" style="border:1px solid #2f4478;color:#fff">My portal</a>`;
+      $("#swBtn").onclick = async () => { try { await fetch("/api/student/logout", { method: "POST", credentials: "same-origin" }); } catch (e) {} location.href = `student-login.html?next=${next}`; };
+      return;
+    }
     if (!r.ok) { $("#lTitle").textContent = "Class not available"; $("#lSub").textContent = d.error || "This class link cannot be used."; $("#lActions").innerHTML = `<a class="btn btn-gold" href="index.html">Back to website</a>`; return; }
     info = d; role = d.role; mode = d.mode; expiresAt = Date.parse(d.expires_at);
     $("#lTitle").textContent = d.title;

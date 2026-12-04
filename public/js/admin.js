@@ -543,7 +543,7 @@
     const shared = (res || []).filter((r) => r.kind !== "transcript"), trs = (res || []).filter((r) => r.kind === "transcript");
     const nameOfStudent = (sid) => { const st = (stus || []).find((x) => x.id === sid); const ap = st && (apps || []).find((x) => x.id === st.application_id); return st ? `${ap ? ap.full_name : "Student"} (${st.reg_no})` : "—"; };
     view().innerHTML = head("Student Files & Notices", `<button class="btn btn-gold btn-sm" id="up">+ Upload file</button> <button class="btn btn-navy btn-sm" id="note">+ Post notice</button>`) + `
-      <div class="alert alert-info">Files here appear in every student's portal (or only for the course you choose). To send a <b>transcript</b>, open the student's application and use <b>Transcript for this student</b>.</div>
+      <div class="alert alert-info">Use <b>+ Upload file</b> to send a timetable, fee structure or document to all students or one course, or choose <b>Transcript</b> to send one student their own transcript. (You can also send a transcript from inside the student's application.)</div>
       <div class="panel"><h3 style="margin:0 0 8px">Timetables, fee structures and documents</h3><div class="table-wrap"><table class="t"><thead><tr><th>Type</th><th>Title</th><th>For</th><th>Posted</th><th></th></tr></thead><tbody>
       ${shared.map((r) => `<tr><td>${KIND_LABEL[r.kind] || r.kind}</td><td><b>${esc(r.title)}</b><br><small class="muted">${esc(r.file_name || "")}${r.note ? " · " + esc(r.note) : ""}</small></td><td>${esc(courseName(r.course_id))}</td><td>${fmtDate(r.created_at)}</td>
       <td><div class="rowact"><button class="btn btn-outline btn-sm" data-v="${esc(r.file_path)}">View</button><button class="btn btn-danger btn-sm" data-d="${r.id}" data-p="${esc(r.file_path)}">Delete</button></div></td></tr>`).join("") || `<tr><td colspan="5" class="center muted">Nothing uploaded yet.</td></tr>`}</tbody></table></div></div>
@@ -553,20 +553,30 @@
       <div class="panel" style="margin-top:18px"><h3 style="margin:0 0 8px">Notices to students</h3><div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>Title</th><th>From</th><th>For</th><th></th></tr></thead><tbody>
       ${(notes || []).map((n) => `<tr><td>${fmtDate(n.created_at)}</td><td><b>${esc(n.title)}</b><br><small class="muted">${esc((n.body || "").slice(0, 100))}</small></td><td>${esc(n.author_name)} <small class="muted">(${n.author_type})</small></td><td>${esc(courseName(n.course_id))}</td><td><button class="btn btn-danger btn-sm" data-n="${n.id}">Delete</button></td></tr>`).join("") || `<tr><td colspan="5" class="center muted">No notices yet.</td></tr>`}</tbody></table></div></div>`;
 
+    const studentOpts = [["", "(only for a transcript)"], ...(stus || []).map((st) => { const ap = (apps || []).find((x) => x.id === st.application_id); return [st.id, `${ap ? ap.full_name : "Student"} (${st.reg_no})`]; }).sort((a, b) => a[1].localeCompare(b[1]))];
     $("#up").onclick = () => formModal({
       title: "Upload file for students", submitLabel: "Upload",
-      fields: [{ key: "kind", label: "What is it?", type: "select", options: [["timetable", "Timetable"], ["fees", "Fee structure"], ["document", "Other document"]] },
-        { key: "title", label: "Title", required: true, hint: 'e.g. "Timetable – Term 1 2027"' },
-        { key: "course_id", label: "Send to", type: "select", options: courseOpts("All students") },
+      values: { kind: "timetable", period: "End of course" },
+      fields: [{ key: "kind", label: "What is it?", type: "select", options: [["timetable", "Timetable"], ["fees", "Fee structure"], ["document", "Other document"], ["transcript", "Transcript (for ONE student)"]] },
+        { key: "title", label: "Title", hint: 'e.g. "Timetable – Term 1 2027". Not needed for a transcript.' },
+        { key: "course_id", label: "Send to (timetable / fees / document)", type: "select", options: courseOpts("All students") },
+        { key: "student_id", label: "Student (transcript only)", type: "select", options: studentOpts },
+        { key: "period", label: "Exam period (transcript only)", hint: "The student rates their tutors for this period before the download unlocks." },
         { key: "note", label: "Note (optional)" },
         { key: "file", label: "File (PDF, JPG, PNG, Word or Excel, max 10 MB)", type: "file", accept: ".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx", required: true }],
       onSubmit: async (v) => {
         if (!v.file) throw new Error("Choose a file.");
         if (v.file.size > 10485760) throw new Error("File is larger than 10 MB.");
-        const path = await uploadStudentFile(v.kind, v.file);
-        const { error } = await sb.from("student_resources").insert({ kind: v.kind, title: v.title, note: v.note || null, course_id: v.course_id || null, file_path: path, file_name: v.file.name });
+        const isTr = v.kind === "transcript";
+        if (isTr && !v.student_id) throw new Error("Choose the student this transcript is for.");
+        if (!isTr && !(v.title || "").trim()) throw new Error("Enter a title.");
+        const path = await uploadStudentFile(isTr ? "transcript/" + v.student_id : v.kind, v.file);
+        const row = isTr
+          ? { kind: "transcript", title: "End of exam transcript", student_id: v.student_id, period: (v.period || "").trim() || "Final", note: v.note || null, file_path: path, file_name: v.file.name }
+          : { kind: v.kind, title: v.title, note: v.note || null, course_id: v.course_id || null, file_path: path, file_name: v.file.name };
+        const { error } = await sb.from("student_resources").insert(row);
         if (error) { await sb.storage.from("student-files").remove([path]); throw error; }
-        toast("Uploaded. Students can see it now.", "ok"); route(true);
+        toast(isTr ? "Transcript sent. The student can download it after rating their tutors." : "Uploaded. Students can see it now.", "ok"); route(true);
       },
     });
     $("#note").onclick = () => formModal({

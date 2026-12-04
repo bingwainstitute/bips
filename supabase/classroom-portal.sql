@@ -79,6 +79,7 @@ create table if not exists public.class_rooms (
   expires_at timestamptz not null,
   ended_at timestamptz
 );
+alter table public.class_rooms add column if not exists course_ids uuid[];
 
 alter table public.tutors enable row level security;
 alter table public.tutor_credentials enable row level security;
