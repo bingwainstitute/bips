@@ -261,3 +261,8 @@ table.t tr:nth-child(even) td{background:#fafbfe}
 .rate label{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;font-weight:600;background:#fff}
 .rate label.on{background:#fff7e0;border-color:var(--gold)}
 .rate input{width:18px;height:18px;accent-color:var(--navy)}
+
+.topbar .wa-top{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#25D366;color:#fff;vertical-align:middle}
+.topbar .wa-top:hover{background:#1ebe5a;color:#fff}
+.site-footer h4.follow{margin:18px 0 0;font-size:.95rem}
+.site-footer h4.follow + .socials{margin-top:10px}
